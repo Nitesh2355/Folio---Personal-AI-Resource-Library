@@ -65,9 +65,9 @@ export const ResourceCard: React.FC<ResourceCardProps> = ({
             onSelect(resource);
           }
         }}
-        className="group flex items-start gap-3.5 px-4 py-3.5 hover:bg-neutral-50 dark:hover:bg-[#161820] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-600/40"
+        className="group flex items-start gap-3.5 px-4 py-4 hover:bg-violet-50/55 dark:hover:bg-violet-500/[0.045] transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-600/40"
       >
-        <div className="mt-0.5 w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-neutral-100 text-neutral-600 dark:bg-[#1B1E28] dark:text-neutral-400">
+        <div className="mt-0.5 w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-gradient-to-br from-violet-100 to-indigo-50 text-violet-700 ring-1 ring-violet-200/70 dark:from-violet-500/15 dark:to-indigo-500/10 dark:text-violet-300 dark:ring-violet-400/15">
           <ResourceTypeIcon type={resource.resourceType} className="w-4 h-4" />
         </div>
 
@@ -129,7 +129,7 @@ export const ResourceCard: React.FC<ResourceCardProps> = ({
               onToggleFavourite(resource);
             }}
             aria-label={resource.isFavourite ? 'Remove from favourites' : 'Add to favourites'}
-            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-neutral-400 hover:text-amber-500 hover:bg-neutral-100 dark:hover:bg-[#1F2330] transition-colors cursor-pointer"
+            className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-neutral-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-500/10 transition-all cursor-pointer"
           >
             <Star
               className={`w-4 h-4 ${
@@ -143,7 +143,7 @@ export const ResourceCard: React.FC<ResourceCardProps> = ({
             rel="noopener noreferrer"
             onClick={(e) => e.stopPropagation()}
             aria-label={`Open ${resource.title}`}
-            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100 dark:hover:text-neutral-100 dark:hover:bg-[#1F2330] transition-colors"
+            className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-neutral-400 hover:text-violet-700 hover:bg-violet-50 dark:hover:text-violet-300 dark:hover:bg-violet-500/10 transition-all"
           >
             <ArrowUpRight className="w-4 h-4" />
           </a>
