@@ -76,7 +76,7 @@ export const AIDiscoverView: React.FC<AIDiscoverViewProps> = ({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
+          <h1 className="text-2xl font-bold tracking-[-0.035em] text-neutral-950 dark:text-white">
             AI Discover
           </h1>
           <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
@@ -117,7 +117,7 @@ export const AIDiscoverView: React.FC<AIDiscoverViewProps> = ({
       )}
 
       {/* Search Form */}
-      <form onSubmit={handleSubmit} className="space-y-3">
+      <form onSubmit={handleSubmit} className="space-y-3 rounded-3xl border border-violet-100/80 bg-gradient-to-br from-white to-violet-50/60 p-4 shadow-[0_12px_35px_rgba(76,29,149,.045)] sm:p-5 dark:border-violet-400/10 dark:from-[#151823] dark:to-[#1b1830]">
         <div className="relative">
           <Search className="w-4 h-4 text-neutral-400 dark:text-neutral-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
@@ -125,7 +125,7 @@ export const AIDiscoverView: React.FC<AIDiscoverViewProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Describe a tool, problem, or topic from your saved library…"
-            className="w-full h-12 pl-10 pr-28 rounded-xl text-sm bg-white dark:bg-[#12141A] text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 border border-neutral-200 dark:border-[#23262F] focus:outline-none focus:border-violet-600 focus:ring-2 focus:ring-violet-600/15 dark:focus:border-violet-500 transition-colors"
+            className="w-full h-13 pl-10 pr-28 rounded-2xl text-sm bg-white dark:bg-[#10131c] text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 border border-neutral-200/90 dark:border-[#303447] shadow-sm focus:outline-none focus:border-violet-500 focus:ring-4 focus:ring-violet-500/10 transition-all"
           />
           <div className="absolute right-2 top-1/2 -translate-y-1/2">
             <Button
