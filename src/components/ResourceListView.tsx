@@ -104,7 +104,7 @@ export const ResourceListView: React.FC<ResourceListViewProps> = ({
   const hasFilters = Boolean(search.trim() || (!lockedCategoryId && selectedCategoryId !== 'all') || selectedType !== 'all');
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="min-w-0">
@@ -119,7 +119,7 @@ export const ResourceListView: React.FC<ResourceListViewProps> = ({
             </button>
           )}
           <div className="flex items-baseline gap-2.5">
-            <h1 className="text-xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-50 truncate">
+            <h1 className="text-2xl font-bold tracking-[-0.035em] text-neutral-950 dark:text-white truncate">
               {title}
             </h1>
             <span className="font-mono text-xs tabular-nums text-neutral-400 dark:text-neutral-500">
@@ -143,7 +143,7 @@ export const ResourceListView: React.FC<ResourceListViewProps> = ({
       </div>
 
       {/* Controls Toolbar */}
-      <div className="flex flex-col md:flex-row gap-2.5">
+      <div className="flex flex-col md:flex-row gap-2.5 rounded-2xl border border-neutral-200/80 bg-white/70 p-3 shadow-sm dark:border-[#292e3b] dark:bg-[#131620]/80">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
@@ -151,7 +151,7 @@ export const ResourceListView: React.FC<ResourceListViewProps> = ({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={favouriteOnly ? 'Search favourites…' : 'Filter by title, domain, tag, or notes…'}
-            className="w-full h-10 pl-9 pr-8 rounded-lg text-sm bg-white dark:bg-[#12141A] text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 border border-neutral-200 dark:border-[#23262F] focus:outline-none focus:border-violet-600 focus:ring-2 focus:ring-violet-600/15"
+            className="w-full h-11 pl-9 pr-8 rounded-xl text-sm bg-white dark:bg-[#171b26] text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 border border-neutral-200/90 dark:border-[#303547] shadow-sm focus:outline-none focus:border-violet-500 focus:ring-4 focus:ring-violet-500/10 transition-all"
           />
           {search && (
             <button
@@ -171,7 +171,7 @@ export const ResourceListView: React.FC<ResourceListViewProps> = ({
               aria-label="Filter by category"
               value={selectedCategoryId}
               onChange={(e) => setSelectedCategoryId(e.target.value)}
-              className="h-10 px-3 rounded-lg text-xs font-medium bg-white dark:bg-[#12141A] text-neutral-700 dark:text-neutral-200 border border-neutral-200 dark:border-[#23262F] focus:outline-none focus:border-violet-600"
+              className="h-11 px-3.5 rounded-xl text-xs font-semibold bg-white dark:bg-[#171b26] text-neutral-700 dark:text-neutral-200 border border-neutral-200/90 dark:border-[#303547] shadow-sm focus:outline-none focus:border-violet-500 transition-all"
             >
               <option value="all">All categories</option>
               {categories.map((cat) => (
