@@ -1,6 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "other",
   "buildCommand": "npm run build",
-  "outputDirectory": "public"
+  "functions": {
+    "server.ts": {
+      "includeFiles": "public/**"
+    }
+  }
 }
