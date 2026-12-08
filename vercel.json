@@ -6,5 +6,5 @@
       "includeFiles": "public/**"
     }
   },
-  "outputDirectory": "public"
+  "framework": "express"
 }
