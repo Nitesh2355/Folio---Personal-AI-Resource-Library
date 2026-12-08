@@ -483,61 +483,57 @@ const WorkspaceShell: React.FC = () => {
         {/* Main Column */}
         <div className="flex-1 flex flex-col min-w-0 lg:pl-60">
           {/* Mobile App Header */}
-          <header className="lg:hidden sticky top-0 z-30 min-h-[68px] px-4 sm:px-5 py-2 flex items-center justify-between gap-3 bg-[#FAFAFB]/95 dark:bg-[#0B0C0F]/95 backdrop-blur-xl border-b border-neutral-200/80 dark:border-[#1E212B] shadow-[0_2px_12px_rgba(15,23,42,0.035)]">
+          <header className="lg:hidden sticky top-0 z-30 h-[76px] shrink-0 px-4 sm:px-5 flex items-center justify-between gap-3 bg-white/95 dark:bg-[#101218]/95 backdrop-blur-xl border-b border-neutral-200 dark:border-[#272B36] shadow-sm">
             <button
               type="button"
               onClick={() => handleNavigate('home')}
               className="flex items-center gap-3 min-w-0 cursor-pointer"
             >
-              <BrandMark size={28} />
-              <span className="flex flex-col items-start min-w-0 leading-tight">
-                <span className="font-display font-bold text-[17px] tracking-tight text-neutral-900 dark:text-neutral-50">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-violet-600/10 ring-1 ring-violet-600/15 dark:bg-violet-500/15 dark:ring-violet-400/20">
+                <BrandMark size={30} />
+              </span>
+              <span className="flex min-w-0 flex-col items-start justify-center gap-1">
+                <span className="font-display text-[20px] font-bold leading-none tracking-tight text-neutral-950 dark:text-white">
                   Folio
                 </span>
-                <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400 truncate">
+                <span className="max-w-[145px] truncate text-xs font-medium leading-none text-neutral-500 dark:text-neutral-400">
                   {currentTitle}
                 </span>
               </span>
             </button>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
                 onClick={() => handleNavigate('discover')}
                 aria-label="AI Discover"
-                className={`min-h-[38px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`inline-flex h-10 items-center gap-2 rounded-xl px-3 text-sm font-semibold transition-colors cursor-pointer ${
                   activeNav === 'discover'
-                    ? 'bg-violet-600 text-white shadow-xs'
-                    : 'bg-white dark:bg-[#161922] text-neutral-800 dark:text-neutral-100 border border-neutral-200 dark:border-[#262A36] hover:bg-neutral-50 dark:hover:bg-[#1D212D]'
+                    ? 'bg-violet-600 text-white shadow-sm'
+                    : 'border border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100 dark:border-violet-400/20 dark:bg-violet-500/10 dark:text-violet-300 dark:hover:bg-violet-500/20'
                 }`}
               >
-                <Sparkles
-                  className={`w-3.5 h-3.5 ${
-                    activeNav === 'discover'
-                      ? 'text-white'
-                      : 'text-violet-600 dark:text-violet-400'
-                  }`}
-                />
-                <span>AI Discover</span>
+                <Sparkles className="h-4 w-4" />
+                <span>AI</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleNavigate('settings')}
                 aria-label="Account and settings"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-neutral-200/60 dark:hover:bg-[#191C26] cursor-pointer"
+                className="flex h-10 w-10 items-center justify-center rounded-full border border-neutral-200 bg-white dark:border-[#303442] dark:bg-[#1A1D26] cursor-pointer"
               >
                 {profile?.avatarUrl || user.photoURL ? (
                   <img
                     src={profile?.avatarUrl || user.photoURL || ''}
                     alt={displayName}
                     referrerPolicy="no-referrer"
-                    className="w-8 h-8 rounded-full object-cover"
+                    className="h-8 w-8 rounded-full object-cover"
                   />
                 ) : (
-                  <div className="w-8 h-8 rounded-full bg-violet-600/15 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300 flex items-center justify-center text-xs font-semibold">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-violet-600/15 text-xs font-semibold text-violet-700 dark:bg-violet-500/20 dark:text-violet-300">
                     {initials}
-                  </div>
+                  </span>
                 )}
               </button>
             </div>
