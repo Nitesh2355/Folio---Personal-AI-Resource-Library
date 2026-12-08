@@ -270,7 +270,58 @@ const WorkspaceShell: React.FC = () => {
     setCategories(catData.categories);
   };
 
+  // Keep browser / Android back navigation inside the single-page app.
+  // Each in-app tab gets a history entry, so Back returns to the previous Folio tab
+  // instead of leaving the installed app or navigating away from the site.
+  useEffect(() => {
+    if (!user) return;
+
+    if (!window.history.state?.folioNavigation) {
+      window.history.replaceState(
+        { folioNavigation: true, nav: 'home' },
+        '',
+        window.location.href
+      );
+    }
+
+    const handlePopState = (event: PopStateEvent) => {
+      const state = event.state as { folioNavigation?: boolean; nav?: NavSection } | null;
+      if (state?.folioNavigation && state.nav) {
+        setActiveNav(state.nav);
+        setActiveCategoryId(null);
+        setProfileMenuOpen(false);
+        setFormModalOpen(false);
+        setSelectedResource(null);
+        window.scrollTo({ top: 0, behavior: 'auto' });
+        return;
+      }
+
+      // Keep a home entry at the bottom of Folio's history stack.
+      window.history.pushState(
+        { folioNavigation: true, nav: 'home' },
+        '',
+        window.location.href
+      );
+      setActiveNav('home');
+      setActiveCategoryId(null);
+      setProfileMenuOpen(false);
+      setFormModalOpen(false);
+      setSelectedResource(null);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [user]);
+
   const handleNavigate = (section: NavSection) => {
+    if (user) {
+      window.history.pushState(
+        { folioNavigation: true, nav: section },
+        '',
+        window.location.href
+      );
+    }
     setActiveNav(section);
     setProfileMenuOpen(false);
     if (section !== 'categories') {
