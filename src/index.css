@@ -37,3 +37,32 @@
     scroll-behavior: auto !important;
   }
 }
+
+
+/* Folio visual refresh — presentation only */
+@layer base {
+  body {
+    background:
+      radial-gradient(ellipse at 12% 0%, rgba(124, 58, 237, 0.055), transparent 34rem),
+      #fafafb;
+    letter-spacing: -0.012em;
+  }
+  .dark body {
+    background:
+      radial-gradient(ellipse at 12% 0%, rgba(124, 58, 237, 0.11), transparent 38rem),
+      #0b0c0f;
+  }
+  ::selection { background: rgba(124, 58, 237, .2); }
+  input, textarea, select, button { -webkit-tap-highlight-color: transparent; }
+  input:focus-visible, textarea:focus-visible, select:focus-visible {
+    outline: none;
+    border-color: #8b5cf6 !important;
+    box-shadow: 0 0 0 4px rgba(139, 92, 246, .13) !important;
+  }
+  button, a { touch-action: manipulation; }
+}
+@layer components {
+  main {
+    scroll-margin-top: 5rem;
+  }
+}
