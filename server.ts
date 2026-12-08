@@ -1089,11 +1089,12 @@ export class ErrorOverlay extends HTMLElement {}
     });
     app.use(vite.middlewares);
   } else {
-    // Vercel serves files in /public from its CDN. Keep an HTML fallback for
-    // client-side routes that are not static files.
-    const publicIndexPath = path.resolve(__dirname, 'public', 'index.html');
+    // Vercel serves files in /public from its CDN. Express also serves the
+    // same directory for local production runs and handles client-side routes.
+    const publicPath = path.resolve(__dirname, 'public');
+    app.use(express.static(publicPath));
     app.get('*', (_req, res) => {
-      res.sendFile(publicIndexPath);
+      res.sendFile(path.join(publicPath, 'index.html'));
     });
   }
 
