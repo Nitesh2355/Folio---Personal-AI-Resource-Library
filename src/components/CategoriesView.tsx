@@ -118,10 +118,10 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
+          <h1 className="text-2xl font-bold tracking-[-0.035em] text-neutral-950 dark:text-white">
             Categories
           </h1>
           <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
@@ -160,18 +160,18 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
           </div>
         </div>
       ) : (
-        <div className="rounded-xl border border-neutral-200 dark:border-[#23262F] bg-white dark:bg-[#12141A] divide-y divide-neutral-100 dark:divide-[#1E212B] overflow-hidden">
+        <div className="rounded-2xl border border-neutral-200/80 dark:border-[#292d3a] bg-white/90 dark:bg-[#12151d] divide-y divide-neutral-100 dark:divide-[#242837] overflow-hidden shadow-[0_8px_28px_rgba(15,23,42,.035)]">
           {categories.map((cat) => (
             <div
               key={cat.id}
-              className="group flex items-center justify-between gap-4 px-4 py-3.5 hover:bg-neutral-50 dark:hover:bg-[#161820] transition-colors"
+              className="group flex items-center justify-between gap-4 px-4 py-4 hover:bg-violet-50/55 dark:hover:bg-violet-500/[0.045] transition-all"
             >
               <button
                 type="button"
                 onClick={() => onSelectCategory(cat.id)}
                 className="flex items-start gap-3 min-w-0 flex-1 text-left cursor-pointer"
               >
-                <div className="mt-0.5 w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-neutral-100 text-neutral-600 dark:bg-[#1B1E28] dark:text-neutral-400">
+                <div className="mt-0.5 w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-gradient-to-br from-violet-100 to-indigo-50 text-violet-700 ring-1 ring-violet-200/70 dark:from-violet-500/15 dark:to-indigo-500/10 dark:text-violet-300 dark:ring-violet-400/15">
                   <Folder className="w-4 h-4" />
                 </div>
                 <div className="min-w-0 flex-1">
