@@ -1,9 +1,4 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm run build",
-  "functions": {
-    "server.ts": {
-      "includeFiles": "public/**"
-    }
-  }
+  "buildCommand": "npm run build"
 }
