@@ -57,12 +57,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
   };
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-9">
       {/* Calm Welcome + Prominent Search + Quick Add */}
-      <section className="space-y-5">
+      <section className="relative isolate overflow-hidden rounded-3xl border border-violet-100/80 bg-gradient-to-br from-white via-white to-violet-50/80 p-5 shadow-[0_12px_35px_rgba(76,29,149,.055)] sm:p-7 dark:border-violet-400/10 dark:from-[#151823] dark:via-[#141722] dark:to-[#1b1830]">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
+            <h1 className="text-3xl font-bold tracking-[-0.04em] text-neutral-950 dark:text-white">
               {getGreeting()}
               {userName ? `, ${userName.split(' ')[0]}` : ''}
             </h1>
@@ -84,7 +84,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search saved tools, repositories, videos, tags, or notes…"
-            className="w-full h-12 pl-10 pr-28 sm:pr-44 rounded-xl text-sm bg-white dark:bg-[#12141A] text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 border border-neutral-200 dark:border-[#23262F] focus:outline-none focus:border-violet-600 focus:ring-2 focus:ring-violet-600/15 dark:focus:border-violet-500 transition-colors"
+            className="w-full h-13 pl-11 pr-28 sm:pr-44 rounded-2xl text-sm bg-white/95 dark:bg-[#10131c] text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 border border-neutral-200/90 dark:border-[#303447] shadow-[0_4px_16px_rgba(15,23,42,.045)] focus:outline-none focus:border-violet-500 focus:ring-4 focus:ring-violet-500/10 transition-all"
           />
           <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
             {searchInput.trim().length > 0 && (
@@ -107,7 +107,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* Recently Added */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+          <h2 className="text-base font-bold tracking-tight text-neutral-900 dark:text-neutral-100">
             Recently added
           </h2>
           {resources.length > 0 && (
@@ -150,7 +150,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </div>
         ) : (
-          <div className="rounded-xl border border-neutral-200 dark:border-[#23262F] bg-white dark:bg-[#12141A] divide-y divide-neutral-100 dark:divide-[#1E212B] overflow-hidden">
+          <div className="rounded-2xl border border-neutral-200/80 dark:border-[#292d3a] bg-white/90 dark:bg-[#12151d] divide-y divide-neutral-100 dark:divide-[#242837] overflow-hidden shadow-[0_8px_28px_rgba(15,23,42,.035)]">
             {recentResources.map((resource) => (
               <ResourceCard
                 key={resource.id}
@@ -218,7 +218,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               key={cat.id}
               type="button"
               onClick={() => onOpenCategory(cat.id)}
-              className="flex items-center justify-between gap-2 px-3.5 py-3 rounded-xl text-left bg-white dark:bg-[#12141A] border border-neutral-200 dark:border-[#23262F] hover:border-neutral-300 dark:hover:border-[#323746] transition-colors cursor-pointer"
+              className="flex items-center justify-between gap-2 px-3.5 py-3.5 rounded-2xl text-left bg-white/90 dark:bg-[#151822] border border-neutral-200/80 dark:border-[#292e3d] shadow-[0_2px_8px_rgba(15,23,42,.025)] hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-md dark:hover:border-violet-400/30 transition-all cursor-pointer"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <Folder className="w-3.5 h-3.5 text-neutral-400 dark:text-neutral-500 shrink-0" />
