@@ -71,17 +71,17 @@ export const Button: React.FC<ButtonProps> = ({
   ...props
 }) => {
   const base =
-    'inline-flex items-center justify-center gap-2 font-medium rounded-lg transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600/50 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-[#0B0C0F] disabled:opacity-50 disabled:pointer-events-none cursor-pointer';
+    'inline-flex items-center justify-center gap-2 font-semibold rounded-xl transition-all duration-200 ease-out whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#0B0C0F] disabled:opacity-50 disabled:pointer-events-none cursor-pointer active:scale-[.98]';
 
   const variants: Record<NonNullable<ButtonProps['variant']>, string> = {
     primary:
-      'bg-violet-600 text-white hover:bg-violet-700 active:bg-violet-800 dark:bg-violet-600 dark:hover:bg-violet-500',
+      'bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-[0_5px_14px_rgba(109,40,217,.2)] hover:shadow-[0_7px_20px_rgba(109,40,217,.28)] hover:-translate-y-px active:translate-y-0 dark:from-violet-500 dark:to-indigo-500',
     secondary:
-      'bg-white text-neutral-800 border border-neutral-200 hover:bg-neutral-50 hover:border-neutral-300 dark:bg-[#171921] dark:text-neutral-200 dark:border-[#262A35] dark:hover:bg-[#1E212C]',
+      'bg-white/90 text-neutral-800 border border-neutral-200/80 shadow-sm hover:bg-white hover:border-violet-200 hover:shadow-md dark:bg-[#191c26] dark:text-neutral-200 dark:border-[#2a2e3b] dark:hover:bg-[#202432]',
     ghost:
-      'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:text-neutral-100 dark:hover:bg-[#1A1D26]',
+      'text-neutral-600 hover:text-violet-700 hover:bg-violet-50 dark:text-neutral-400 dark:hover:text-violet-300 dark:hover:bg-violet-500/10',
     danger:
-      'bg-red-600 text-white hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-500',
+      'bg-gradient-to-br from-red-600 to-rose-600 text-white shadow-sm hover:shadow-md hover:-translate-y-px dark:from-red-500 dark:to-rose-500',
   };
 
   const sizes: Record<NonNullable<ButtonProps['size']>, string> = {
