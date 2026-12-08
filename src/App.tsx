@@ -482,16 +482,21 @@ const WorkspaceShell: React.FC = () => {
 
         {/* Main Column */}
         <div className="flex-1 flex flex-col min-w-0 lg:pl-60">
-          {/* Mobile Compact Top Header (52px) */}
-          <header className="lg:hidden sticky top-0 z-30 h-[52px] px-4 flex items-center justify-between gap-3 bg-[#FAFAFB]/90 dark:bg-[#0B0C0F]/90 backdrop-blur-md border-b border-neutral-200/80 dark:border-[#1E212B]">
+          {/* Mobile App Header */}
+          <header className="lg:hidden sticky top-0 z-30 min-h-[68px] px-4 sm:px-5 py-2 flex items-center justify-between gap-3 bg-[#FAFAFB]/95 dark:bg-[#0B0C0F]/95 backdrop-blur-xl border-b border-neutral-200/80 dark:border-[#1E212B] shadow-[0_2px_12px_rgba(15,23,42,0.035)]">
             <button
               type="button"
               onClick={() => handleNavigate('home')}
-              className="flex items-center gap-2 min-w-0 cursor-pointer"
+              className="flex items-center gap-3 min-w-0 cursor-pointer"
             >
-              <BrandMark size={22} />
-              <span className="font-display font-semibold text-sm text-neutral-900 dark:text-neutral-50 truncate">
-                {currentTitle}
+              <BrandMark size={28} />
+              <span className="flex flex-col items-start min-w-0 leading-tight">
+                <span className="font-display font-bold text-[17px] tracking-tight text-neutral-900 dark:text-neutral-50">
+                  Folio
+                </span>
+                <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400 truncate">
+                  {currentTitle}
+                </span>
               </span>
             </button>
 
@@ -527,10 +532,10 @@ const WorkspaceShell: React.FC = () => {
                     src={profile?.avatarUrl || user.photoURL || ''}
                     alt={displayName}
                     referrerPolicy="no-referrer"
-                    className="w-7 h-7 rounded-full object-cover"
+                    className="w-8 h-8 rounded-full object-cover"
                   />
                 ) : (
-                  <div className="w-7 h-7 rounded-full bg-violet-600/15 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300 flex items-center justify-center text-[11px] font-semibold">
+                  <div className="w-8 h-8 rounded-full bg-violet-600/15 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300 flex items-center justify-center text-xs font-semibold">
                     {initials}
                   </div>
                 )}
