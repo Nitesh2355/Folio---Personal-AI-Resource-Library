@@ -5,6 +5,5 @@
     "server.ts": {
       "includeFiles": "public/**"
     }
-  },
-  "framework": "express"
+  }
 }
