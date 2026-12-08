@@ -1,0 +1,307 @@
+import { getSupabaseClient } from './supabase';
+import type {
+  AIDiscoverResponseDTO,
+  AIProviderId,
+  AISettingsDTO,
+  AttachmentDTO,
+  CategoryDTO,
+  ExtractedMetadataDTO,
+  ResourceDTO,
+  ResourceType,
+  StorageConfigDTO,
+  ThemePreference,
+  UserProfileDTO,
+} from '../shared/types';
+
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+async function getAuthHeaders(): Promise<Record<string, string>> {
+  const supabase = await getSupabaseClient();
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  if (!session?.access_token) {
+    throw new ApiError('Please sign in to continue.', 401);
+  }
+
+  return {
+    Authorization: `Bearer ${session.access_token}`,
+  };
+}
+
+async function request<T>(
+  path: string,
+  options: {
+    method?: string;
+    body?: unknown;
+    requireOnline?: boolean;
+  } = {}
+): Promise<T> {
+  const method = options.method || 'GET';
+  const isMutation = method !== 'GET';
+  if ((options.requireOnline ?? isMutation) && typeof navigator !== 'undefined' && !navigator.onLine) {
+    throw new ApiError(
+      'You are currently offline. Changes cannot be saved until your connection returns.',
+      0,
+      'OFFLINE'
+    );
+  }
+
+  const headers = await getAuthHeaders();
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  const res = await fetch(path, {
+    method,
+    headers,
+    credentials: 'same-origin',
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+  });
+
+  if (!res.ok) {
+    const payload = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+    throw new ApiError(payload.error || `Request failed (${res.status})`, res.status, payload.code);
+  }
+
+  return (await res.json()) as T;
+}
+
+export const api = {
+  getProfile: () => request<UserProfileDTO>('/api/me'),
+  updateProfile: (data: { displayName?: string; themePreference?: ThemePreference }) =>
+    request<UserProfileDTO>('/api/me', { method: 'PATCH', body: data }),
+  deleteAccount: () => request<{ deleted: boolean }>('/api/me', { method: 'DELETE' }),
+
+  listCategories: () => request<{ categories: CategoryDTO[] }>('/api/categories'),
+  createCategory: (data: { name: string; description?: string | null }) =>
+    request<CategoryDTO>('/api/categories', { method: 'POST', body: data }),
+  updateCategory: (id: number, data: { name?: string; description?: string | null }) =>
+    request<CategoryDTO>(`/api/categories/${id}`, { method: 'PATCH', body: data }),
+  deleteCategory: (id: number) =>
+    request<{ deleted: boolean }>(`/api/categories/${id}`, { method: 'DELETE' }),
+
+  listTags: () => request<{ tags: { id: number; name: string }[] }>('/api/tags'),
+
+  listResources: (params?: {
+    q?: string;
+    categoryId?: number;
+    resourceType?: ResourceType;
+    favourite?: boolean;
+    sort?: 'newest' | 'oldest' | 'alpha';
+    limit?: number;
+    offset?: number;
+  }) => {
+    const sp = new URLSearchParams();
+    if (params?.q) sp.set('q', params.q);
+    if (params?.categoryId) sp.set('categoryId', String(params.categoryId));
+    if (params?.resourceType) sp.set('resourceType', params.resourceType);
+    if (params?.favourite) sp.set('favourite', 'true');
+    if (params?.sort) sp.set('sort', params.sort);
+    if (params?.limit) sp.set('limit', String(params.limit));
+    if (params?.offset) sp.set('offset', String(params.offset));
+    const qs = sp.toString();
+    return request<{ items: ResourceDTO[]; total: number }>(`/api/resources${qs ? `?${qs}` : ''}`);
+  },
+
+  checkDuplicateUrl: (url: string, excludeId?: number) => {
+    const sp = new URLSearchParams({ url });
+    if (excludeId) sp.set('excludeId', String(excludeId));
+    return request<{ duplicate: { id: number; title: string; createdAt: string } | null }>(
+      `/api/resources/check-duplicate?${sp.toString()}`
+    );
+  },
+
+  createResource: (data: {
+    url: string;
+    title: string;
+    description: string;
+    resourceType: ResourceType;
+    personalNotes: string;
+    isFavourite: boolean;
+    categoryIds: number[];
+    tags: string[];
+    metadata?: Record<string, unknown>;
+  }) => request<ResourceDTO>('/api/resources', { method: 'POST', body: data }),
+
+  updateResource: (
+    id: number,
+    data: Partial<{
+      url: string;
+      title: string;
+      description: string;
+      resourceType: ResourceType;
+      personalNotes: string;
+      isFavourite: boolean;
+      categoryIds: number[];
+      tags: string[];
+      metadata: Record<string, unknown>;
+    }>
+  ) => request<ResourceDTO>(`/api/resources/${id}`, { method: 'PATCH', body: data }),
+
+  deleteResource: (id: number) =>
+    request<{ deleted: boolean }>(`/api/resources/${id}`, { method: 'DELETE' }),
+
+  getStorageConfig: () => request<StorageConfigDTO>('/api/storage/config'),
+
+  listAttachments: (resourceId: number) =>
+    request<{ attachments: AttachmentDTO[] }>(`/api/resources/${resourceId}/attachments`),
+
+  uploadAttachment: async (
+    resourceId: number,
+    file: File,
+    onProgress?: (percent: number) => void
+  ): Promise<AttachmentDTO> => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw new ApiError(
+        'You are currently offline. Files cannot be uploaded until your connection returns.',
+        0,
+        'OFFLINE'
+      );
+    }
+
+    const headers = await getAuthHeaders();
+
+    return new Promise<AttachmentDTO>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      const formData = new FormData();
+      formData.append('file', file, file.name);
+
+      xhr.open('POST', `/api/resources/${resourceId}/attachments`, true);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader('Authorization', headers.Authorization);
+      xhr.timeout = 120_000;
+
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && onProgress) {
+          const pct = Math.min(99, Math.round((event.loaded / event.total) * 100));
+          onProgress(pct);
+        }
+      };
+
+      xhr.onload = () => {
+        let payload: Record<string, unknown> = {};
+        try {
+          payload = JSON.parse(xhr.responseText || '{}') as Record<string, unknown>;
+        } catch {
+          payload = {};
+        }
+
+        if (xhr.status >= 200 && xhr.status < 300) {
+          onProgress?.(100);
+          resolve(payload as unknown as AttachmentDTO);
+        } else {
+          const message =
+            typeof payload.error === 'string'
+              ? payload.error
+              : xhr.status === 413
+                ? 'File exceeds the maximum allowed size.'
+                : `Upload failed (${xhr.status})`;
+          reject(
+            new ApiError(
+              message,
+              xhr.status,
+              typeof payload.code === 'string' ? payload.code : undefined
+            )
+          );
+        }
+      };
+
+      xhr.onerror = () => {
+        reject(
+          new ApiError('Network error while uploading file. Check your connection and retry.', 0, 'NETWORK')
+        );
+      };
+
+      xhr.ontimeout = () => {
+        reject(new ApiError('Upload timed out. Please retry.', 408, 'TIMEOUT'));
+      };
+
+      xhr.send(formData);
+    });
+  },
+
+  getAttachmentSignedUrl: (attachmentId: number, download = false) =>
+    request<{
+      url: string;
+      expiresAt: string;
+      fileName: string;
+      fileType: string;
+      storageProvider: 'supabase';
+    }>(`/api/attachments/${attachmentId}/url${download ? '?download=true' : ''}`),
+
+  deleteAttachment: (attachmentId: number) =>
+    request<{ deleted: boolean; id: number; resourceId: number }>(`/api/attachments/${attachmentId}`, {
+      method: 'DELETE',
+    }),
+
+  extractMetadata: (url: string, useAI = true) =>
+    request<ExtractedMetadataDTO>('/api/metadata/extract', {
+      method: 'POST',
+      body: { url, useAI },
+      requireOnline: true,
+    }),
+
+  getAISettings: () => request<AISettingsDTO>('/api/ai/settings'),
+  saveAISettings: (data: {
+    provider: AIProviderId;
+    selectedModel: string;
+    apiKey?: string;
+    useWorkspaceKey?: boolean;
+  }) => request<AISettingsDTO>('/api/ai/settings', { method: 'PUT', body: data }),
+  removeAIKey: () => request<AISettingsDTO>('/api/ai/settings/key', { method: 'DELETE' }),
+  testAIConnection: (data: {
+    provider: AIProviderId;
+    selectedModel: string;
+    apiKey?: string;
+    useWorkspaceKey?: boolean;
+  }) =>
+    request<{ ok: boolean; latencyMs: number; message: string }>('/api/ai/test', {
+      method: 'POST',
+      body: data,
+      requireOnline: true,
+    }),
+  reindexLibrary: () =>
+    request<{ indexed: number; total: number }>('/api/ai/reindex', {
+      method: 'POST',
+      requireOnline: true,
+    }),
+  discover: (query: string) =>
+    request<AIDiscoverResponseDTO>('/api/ai/discover', {
+      method: 'POST',
+      body: { query },
+      requireOnline: true,
+    }),
+
+  downloadExport: async (format: 'json' | 'csv') => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw new ApiError('Export requires an active internet connection.', 0, 'OFFLINE');
+    }
+    const headers = await getAuthHeaders();
+    const res = await fetch(`/api/export?format=${format}`, {
+      headers,
+      credentials: 'same-origin',
+    });
+    if (!res.ok) {
+      throw new ApiError('Failed to export library.', res.status);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `folio-library.${format}`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  },
+};

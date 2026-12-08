@@ -1,0 +1,235 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  Download,
+  ExternalLink,
+  FileText,
+  Image as ImageIcon,
+  Loader2,
+  RotateCw,
+  X,
+} from 'lucide-react';
+import { api } from '../lib/api';
+import type { AttachmentDTO } from '../shared/types';
+import { Button } from './ui/Primitives';
+import { formatShortDate } from './ResourceCard';
+
+export function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb < 10 ? kb.toFixed(1) : Math.round(kb)} KB`;
+  const mb = kb / 1024;
+  return `${mb < 10 ? mb.toFixed(2) : mb.toFixed(1)} MB`;
+}
+
+export function isImageAttachment(fileType: string): boolean {
+  return fileType.startsWith('image/');
+}
+
+export function isPdfAttachment(fileType: string): boolean {
+  return fileType === 'application/pdf';
+}
+
+export function getAttachmentTypeLabel(fileType: string): string {
+  if (fileType === 'application/pdf') return 'PDF';
+  if (fileType === 'image/jpeg') return 'JPG';
+  if (fileType === 'image/png') return 'PNG';
+  if (fileType === 'image/webp') return 'WEBP';
+  return 'FILE';
+}
+
+export async function triggerAttachmentDownload(attachment: AttachmentDTO): Promise<void> {
+  const { url } = await api.getAttachmentSignedUrl(attachment.id, true);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = attachment.fileName;
+  link.rel = 'noopener noreferrer';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
+interface AttachmentPreviewModalProps {
+  attachment: AttachmentDTO | null;
+  onClose: () => void;
+}
+
+export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({
+  attachment,
+  onClose,
+}) => {
+  const [signedUrl, setSignedUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadSignedUrl = useCallback(async (att: AttachmentDTO) => {
+    setLoading(true);
+    setError(null);
+    setSignedUrl(null);
+    try {
+      const res = await api.getAttachmentSignedUrl(att.id, false);
+      setSignedUrl(res.url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load attachment preview.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!attachment) {
+      setSignedUrl(null);
+      setError(null);
+      return;
+    }
+    void loadSignedUrl(attachment);
+  }, [attachment, loadSignedUrl]);
+
+  useEffect(() => {
+    if (!attachment) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [attachment, onClose]);
+
+  if (!attachment) return null;
+
+  const isImg = isImageAttachment(attachment.fileType);
+  const isPdf = isPdfAttachment(attachment.fileType);
+
+  const handleDownload = async () => {
+    setDownloading(true);
+    try {
+      await triggerAttachmentDownload(attachment);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to start download.');
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-neutral-950/65 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Preview ${attachment.fileName}`}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="w-full max-w-4xl max-h-[94vh] flex flex-col bg-white dark:bg-[#12141A] border border-neutral-200 dark:border-[#23262F] rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden">
+        {/* Header */}
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-neutral-200/80 dark:border-[#23262F]">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-neutral-100 text-neutral-600 dark:bg-[#1B1E28] dark:text-neutral-300">
+              {isPdf ? <FileText className="w-4 h-4" /> : <ImageIcon className="w-4 h-4" />}
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-sm font-medium text-neutral-900 dark:text-neutral-100 truncate">
+                {attachment.fileName}
+              </h3>
+              <p className="text-[11px] text-neutral-500 dark:text-neutral-400 font-mono tabular-nums">
+                {getAttachmentTypeLabel(attachment.fileType)} · {formatFileSize(attachment.fileSize)} ·{' '}
+                {formatShortDate(attachment.createdAt)}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {signedUrl && (
+              <a
+                href={signedUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hidden sm:inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium bg-white text-neutral-700 border border-neutral-200 hover:bg-neutral-50 dark:bg-[#171921] dark:text-neutral-200 dark:border-[#262A35] dark:hover:bg-[#1E212C] transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Open</span>
+              </a>
+            )}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void handleDownload()}
+              disabled={downloading}
+            >
+              {downloading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Download className="w-3.5 h-3.5" />
+              )}
+              <span className="hidden sm:inline">Download</span>
+            </Button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close preview"
+              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:text-neutral-100 dark:hover:bg-[#1D202A] transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-auto p-4 sm:p-5 bg-neutral-50/80 dark:bg-[#0B0C0F] flex flex-col items-center justify-center min-h-[320px]">
+          {loading && (
+            <div className="flex flex-col items-center gap-2.5 py-16 text-neutral-500 dark:text-neutral-400">
+              <Loader2 className="w-5 h-5 animate-spin text-violet-600 dark:text-violet-400" />
+              <p className="text-xs">Generating secure access link…</p>
+            </div>
+          )}
+
+          {!loading && error && (
+            <div className="max-w-sm text-center py-12 space-y-3">
+              <AlertCircle className="w-6 h-6 text-red-500 mx-auto" />
+              <p className="text-xs text-red-700 dark:text-red-300 leading-relaxed">{error}</p>
+              <Button variant="secondary" size="sm" onClick={() => void loadSignedUrl(attachment)}>
+                <RotateCw className="w-3.5 h-3.5" />
+                <span>Retry</span>
+              </Button>
+            </div>
+          )}
+
+          {!loading && !error && signedUrl && isImg && (
+            <img
+              src={signedUrl}
+              alt={attachment.fileName}
+              className="max-h-[72vh] max-w-full object-contain rounded-lg border border-neutral-200/80 dark:border-[#23262F] bg-white dark:bg-[#12141A]"
+            />
+          )}
+
+          {!loading && !error && signedUrl && isPdf && (
+            <div className="w-full space-y-3">
+              <iframe
+                src={signedUrl}
+                title={attachment.fileName}
+                className="w-full h-[65vh] sm:h-[70vh] rounded-lg border border-neutral-200 dark:border-[#23262F] bg-white"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500 dark:text-neutral-400">
+                <span>Inline PDF viewer powered by a temporary private link.</span>
+                <a
+                  href={signedUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-violet-600 dark:text-violet-400 hover:underline"
+                >
+                  <span>Open in new tab</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
