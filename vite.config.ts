@@ -97,6 +97,12 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
           }
+          // Vercel's Express deployment serves public/ assets from its CDN.
+          // Publish the finished Vite SPA there after each production build.
+          const publicDir = path.resolve(__dirname, 'public');
+          if (fs.existsSync(distDir)) {
+            fs.cpSync(distDir, publicDir, { recursive: true, force: true });
+          }
         },
       },
     ],
