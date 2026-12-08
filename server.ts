@@ -173,7 +173,7 @@ async function generateAndStoreEmbeddingInBackground(
   }
 }
 
-async function startServer() {
+async function createServerApp() {
   const app = express();
   const PORT = Number(process.env.PORT || 3000);
 
@@ -1089,19 +1089,25 @@ export class ErrorOverlay extends HTMLElement {}
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    // Vercel serves files in /public from its CDN. Keep an HTML fallback for
+    // client-side routes that are not static files.
+    const publicIndexPath = path.resolve(__dirname, 'public', 'index.html');
     app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+      res.sendFile(publicIndexPath);
     });
   }
 
+  return { app, httpServer, PORT };
+}
+
+const { app, httpServer, PORT } = await createServerApp();
+
+// Vercel detects the default-exported Express app at the repository root.
+// Local development continues to use the existing HTTP server for Vite HMR.
+export default app;
+
+if (process.env.VERCEL !== '1') {
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Folio server (Supabase backend) listening on http://0.0.0.0:${PORT}`);
   });
 }
-
-startServer().catch((error) => {
-  console.error('Fatal server startup error:', error);
-  process.exit(1);
-});
