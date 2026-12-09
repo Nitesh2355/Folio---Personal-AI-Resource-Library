@@ -81,7 +81,7 @@ export const OfflineBanner: React.FC = () => {
       className="flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium bg-amber-50 text-amber-900 border-b border-amber-200 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-900/60"
     >
       <WifiOff className="w-3.5 h-3.5 shrink-0" />
-      <span>You are offline — showing your previously loaded library. Saving changes will resume when reconnected.</span>
+      <span>You are offline - showing your previously loaded library. Saving changes will resume when reconnected.</span>
     </div>
   );
 };

@@ -1,4 +1,4 @@
-import type { NextFunction, Request, Response } from 'express';
+import type { NextFunction, Response } from 'express';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import {
   createExpressSSRClient,
@@ -36,6 +36,35 @@ interface ProfileRow {
   updated_at: string;
 }
 
+const PROFILE_CACHE_TTL_MS = 5 * 60 * 1000;
+const PROFILE_CACHE_MAX_ENTRIES = 1000;
+const profileCache = new Map<string, { profile: ProfileRecord; expiresAt: number }>();
+
+export function invalidateProfileCache(userId: string): void {
+  profileCache.delete(userId);
+}
+
+function getCachedProfile(userId: string, expectedEmail: string): ProfileRecord | null {
+  const entry = profileCache.get(userId);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now() || entry.profile.email !== expectedEmail) {
+    profileCache.delete(userId);
+    return null;
+  }
+  return entry.profile;
+}
+
+function setCachedProfile(profile: ProfileRecord): void {
+  if (profileCache.size >= PROFILE_CACHE_MAX_ENTRIES) {
+    const oldestKey = profileCache.keys().next().value;
+    if (oldestKey) profileCache.delete(oldestKey);
+  }
+  profileCache.set(profile.id, {
+    profile,
+    expiresAt: Date.now() + PROFILE_CACHE_TTL_MS,
+  });
+}
+
 function mapProfileRow(row: ProfileRow): ProfileRecord {
   return {
     id: row.id,
@@ -51,6 +80,11 @@ function mapProfileRow(row: ProfileRow): ProfileRecord {
 
 async function ensureUserProfile(supabase: SupabaseClient, user: User): Promise<ProfileRecord> {
   const email = user.email || `${user.id}@user.local`;
+  const cached = getCachedProfile(user.id, email);
+  if (cached) {
+    return cached;
+  }
+
   const meta = (user.user_metadata || {}) as Record<string, unknown>;
   const metaName =
     (typeof meta.full_name === 'string' && meta.full_name.trim()) ||
@@ -91,10 +125,14 @@ async function ensureUserProfile(supabase: SupabaseClient, user: User): Promise<
         .single();
 
       if (!updateErr && updated) {
-        return mapProfileRow(updated as ProfileRow);
+        const mapped = mapProfileRow(updated as ProfileRow);
+        setCachedProfile(mapped);
+        return mapped;
       }
     }
-    return mapProfileRow(row);
+    const mapped = mapProfileRow(row);
+    setCachedProfile(mapped);
+    return mapped;
   }
 
   const { data: created, error: insertErr } = await supabase

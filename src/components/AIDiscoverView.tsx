@@ -86,7 +86,7 @@ export const AIDiscoverView: React.FC<AIDiscoverViewProps> = ({
           )}
         </div>
         <p className="mt-1 text-xs sm:text-sm text-neutral-500 dark:text-neutral-400">
-          Describe what you want to build, learn, or find — Folio searches strictly across your own saved library.
+          Describe what you want to build, learn, or find - Folio searches strictly across your own saved library.
         </p>
       </div>
 
@@ -230,7 +230,7 @@ export const AIDiscoverView: React.FC<AIDiscoverViewProps> = ({
                 Nothing in your saved library matched that query
               </p>
               <p className="mt-1.5 text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 max-w-md mx-auto leading-relaxed">
-                AI Discover only recommends resources you have already saved — it never invents external links. Try broader keywords or save new resources first.
+                AI Discover only recommends resources you have already saved - it never invents external links. Try broader keywords or save new resources first.
               </p>
             </div>
           ) : (

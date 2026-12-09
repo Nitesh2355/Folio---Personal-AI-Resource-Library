@@ -294,7 +294,7 @@ export const AuthScreen: React.FC = () => {
                 ? 'Set a password below to access your Folio library with email and password.'
                 : mode === 'reset'
                   ? 'Enter your verified email and we will send a secure link to set or reset your password.'
-                  : 'Save anything. Organize everything. Find anything — synced privately across all your devices.'}
+                  : 'Save anything. Organize everything. Find anything - synced privately across all your devices.'}
             </p>
           </div>
 

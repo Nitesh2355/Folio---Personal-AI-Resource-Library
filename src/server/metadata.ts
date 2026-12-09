@@ -326,7 +326,7 @@ export async function extractUrlMetadata(rawUrl: string): Promise<RawMetadataRes
             resourceType: 'youtube_video',
             limitedMetadata: true,
             limitedReason:
-              'Retrieved public YouTube title and channel name. Video contents are not transcribed automatically — add a short description or notes if helpful.',
+              'Retrieved public YouTube title and channel name. Video contents are not transcribed automatically - add a short description or notes if helpful.',
           };
         }
       }

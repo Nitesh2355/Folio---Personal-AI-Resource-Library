@@ -100,6 +100,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
 
   const [extracting, setExtracting] = useState(false);
   const [saving, setSaving] = useState(false);
+  const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [extractResult, setExtractResult] = useState<ExtractedMetadataDTO | null>(null);
   const [duplicate, setDuplicate] = useState<{ id: number; title: string; createdAt: string } | null>(null);
@@ -415,6 +416,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current || saving) return;
     setError(null);
     setAttachmentNotice(null);
 
@@ -423,27 +425,35 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
       setError('URL is required.');
       return;
     }
+    if (trimmedUrl.length > 2048) {
+      setError('URL is too long (maximum 2,048 characters).');
+      return;
+    }
 
     // Flush any uncommitted tag text
     let finalTags = [...tags];
     if (tagInput.trim()) {
       const extra = tagInput
         .split(',')
-        .map((t) => t.trim().toLowerCase().replace(/^#/, ''))
+        .map((t) => t.trim().toLowerCase().replace(/^#/, '').slice(0, 40))
         .filter(Boolean);
       finalTags = Array.from(new Set([...finalTags, ...extra])).slice(0, 15);
     }
 
-    const finalTitle = title.trim() || trimmedUrl.replace(/^https?:\/\//i, '').split('/')[0];
+    const fallbackHost = trimmedUrl.replace(/^https?:\/\//i, '').split('/')[0] || 'Saved Resource';
+    const finalTitle = (title.trim() || fallbackHost).slice(0, 200);
+    const finalDescription = description.trim().slice(0, 2000);
+    const finalNotes = personalNotes.trim().slice(0, 10000);
 
+    submittingRef.current = true;
     setSaving(true);
     try {
       const payload = {
         url: trimmedUrl,
         title: finalTitle,
-        description: description.trim(),
+        description: finalDescription,
         resourceType,
-        personalNotes: personalNotes.trim(),
+        personalNotes: finalNotes,
         isFavourite,
         categoryIds: selectedCategoryIds,
         tags: finalTags,
@@ -489,6 +499,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save resource.');
     } finally {
+      submittingRef.current = false;
       setSaving(false);
     }
   };
@@ -521,6 +532,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
               type="text"
               placeholder="https://github.com/..."
               value={url}
+              maxLength={2048}
               onChange={(e) => setUrl(e.target.value)}
               onPaste={(e) => {
                 const pasted = e.clipboardData.getData('text').trim();
@@ -615,6 +627,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
               type="text"
               placeholder="Resource title"
               value={title}
+              maxLength={200}
               onChange={(e) => {
                 dirtyRef.current.add('title');
                 setTitle(e.target.value);
@@ -653,6 +666,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
             rows={2}
             placeholder="What does this resource do or why is it useful?"
             value={description}
+            maxLength={2000}
             onChange={(e) => {
               dirtyRef.current.add('description');
               setDescription(e.target.value);
@@ -994,6 +1008,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
             rows={2}
             placeholder="Context, who recommended this, or how you plan to use it…"
             value={personalNotes}
+            maxLength={10000}
             onChange={(e) => setPersonalNotes(e.target.value)}
           />
         </div>

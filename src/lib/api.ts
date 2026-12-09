@@ -6,6 +6,7 @@ import type {
   AttachmentDTO,
   CategoryDTO,
   ExtractedMetadataDTO,
+  OverviewDTO,
   ResourceDTO,
   ResourceType,
   StorageConfigDTO,
@@ -38,12 +39,16 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
   };
 }
 
+const DEFAULT_REQUEST_TIMEOUT_MS = 25_000;
+
 async function request<T>(
   path: string,
   options: {
     method?: string;
     body?: unknown;
     requireOnline?: boolean;
+    signal?: AbortSignal;
+    timeoutMs?: number;
   } = {}
 ): Promise<T> {
   const method = options.method || 'GET';
@@ -61,12 +66,48 @@ async function request<T>(
     headers['Content-Type'] = 'application/json';
   }
 
-  const res = await fetch(path, {
-    method,
-    headers,
-    credentials: 'same-origin',
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-  });
+  const controller = new AbortController();
+  let timedOut = false;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  const onExternalAbort = () => controller.abort();
+  if (options.signal) {
+    if (options.signal.aborted) {
+      clearTimeout(timer);
+      throw new DOMException('Aborted', 'AbortError');
+    }
+    options.signal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      headers,
+      credentials: 'same-origin',
+      signal: controller.signal,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    });
+  } catch (err) {
+    if (timedOut) {
+      throw new ApiError('The request timed out. Please check your connection and try again.', 408, 'TIMEOUT');
+    }
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw err;
+    }
+    throw new ApiError(
+      'Could not reach the server. Please check your internet connection and try again.',
+      0,
+      'NETWORK'
+    );
+  } finally {
+    clearTimeout(timer);
+    options.signal?.removeEventListener('abort', onExternalAbort);
+  }
 
   if (!res.ok) {
     const payload = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
@@ -77,6 +118,8 @@ async function request<T>(
 }
 
 export const api = {
+  getOverview: () => request<OverviewDTO>('/api/overview'),
+
   getProfile: () => request<UserProfileDTO>('/api/me'),
   updateProfile: (data: { displayName?: string; themePreference?: ThemePreference }) =>
     request<UserProfileDTO>('/api/me', { method: 'PATCH', body: data }),
@@ -92,15 +135,20 @@ export const api = {
 
   listTags: () => request<{ tags: { id: number; name: string }[] }>('/api/tags'),
 
-  listResources: (params?: {
-    q?: string;
-    categoryId?: number;
-    resourceType?: ResourceType;
-    favourite?: boolean;
-    sort?: 'newest' | 'oldest' | 'alpha';
-    limit?: number;
-    offset?: number;
-  }) => {
+  getResource: (id: number) => request<ResourceDTO>(`/api/resources/${id}`),
+
+  listResources: (
+    params?: {
+      q?: string;
+      categoryId?: number;
+      resourceType?: ResourceType;
+      favourite?: boolean;
+      sort?: 'newest' | 'oldest' | 'alpha';
+      limit?: number;
+      offset?: number;
+    },
+    options?: { signal?: AbortSignal }
+  ) => {
     const sp = new URLSearchParams();
     if (params?.q) sp.set('q', params.q);
     if (params?.categoryId) sp.set('categoryId', String(params.categoryId));
@@ -110,7 +158,9 @@ export const api = {
     if (params?.limit) sp.set('limit', String(params.limit));
     if (params?.offset) sp.set('offset', String(params.offset));
     const qs = sp.toString();
-    return request<{ items: ResourceDTO[]; total: number }>(`/api/resources${qs ? `?${qs}` : ''}`);
+    return request<{ items: ResourceDTO[]; total: number }>(`/api/resources${qs ? `?${qs}` : ''}`, {
+      signal: options?.signal,
+    });
   },
 
   checkDuplicateUrl: (url: string, excludeId?: number) => {

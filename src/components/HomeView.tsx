@@ -145,7 +145,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             Your library is ready for your first link
           </h2>
           <p className="mt-1.5 text-sm text-neutral-500 dark:text-neutral-400 max-w-md mx-auto leading-relaxed">
-            Paste any URL — an AI tool, GitHub repo, YouTube tutorial, or article — and Folio extracts its details automatically.
+            Paste any URL - an AI tool, GitHub repo, YouTube tutorial, or article - and Folio extracts its details automatically.
           </p>
           <div className="mt-5">
             <Button variant="primary" onClick={onAddResource}>

@@ -4,6 +4,7 @@ const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12;
 
 let ephemeralKey: Buffer | null = null;
+let warnedEphemeral = false;
 
 function getEncryptionKey(): { key: Buffer; persistent: boolean } {
   const secret = process.env.ENCRYPTION_SECRET?.trim();
@@ -13,6 +14,12 @@ function getEncryptionKey(): { key: Buffer; persistent: boolean } {
   }
   if (!ephemeralKey) {
     ephemeralKey = crypto.randomBytes(32);
+    if (process.env.NODE_ENV === 'production' && !warnedEphemeral) {
+      warnedEphemeral = true;
+      console.warn(
+        '[Folio Security] ENCRYPTION_SECRET is not set. Using an ephemeral in-memory key; saved BYOK AI keys will not survive server restarts.'
+      );
+    }
   }
   return { key: ephemeralKey, persistent: false };
 }

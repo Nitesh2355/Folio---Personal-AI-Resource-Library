@@ -546,7 +546,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             >
               {providerMeta.models.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.label} — {m.description}
+                  {m.label} - {m.description}
                 </option>
               ))}
             </Select>

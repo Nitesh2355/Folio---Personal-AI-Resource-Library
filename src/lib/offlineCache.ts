@@ -1,8 +1,10 @@
 import type { CategoryDTO, ResourceDTO } from '../shared/types';
 
-interface OfflineSnapshot {
+export interface OfflineSnapshot {
   savedAt: string;
   resources: ResourceDTO[];
+  favouriteResources?: ResourceDTO[];
+  totalResources?: number;
   categories: CategoryDTO[];
 }
 
@@ -10,16 +12,23 @@ function keyFor(uid: string): string {
   return `folio_offline_cache_${uid}`;
 }
 
-export function saveOfflineSnapshot(uid: string, resources: ResourceDTO[], categories: CategoryDTO[]) {
+export function saveOfflineSnapshot(
+  uid: string,
+  resources: ResourceDTO[],
+  categories: CategoryDTO[],
+  extra?: { favouriteResources?: ResourceDTO[]; totalResources?: number }
+) {
   try {
     const snapshot: OfflineSnapshot = {
       savedAt: new Date().toISOString(),
       resources,
+      favouriteResources: extra?.favouriteResources,
+      totalResources: extra?.totalResources,
       categories,
     };
     localStorage.setItem(keyFor(uid), JSON.stringify(snapshot));
   } catch {
-    // Storage quota full or unavailable — ignore silently
+    // Storage quota full or unavailable - ignore silently
   }
 }
 

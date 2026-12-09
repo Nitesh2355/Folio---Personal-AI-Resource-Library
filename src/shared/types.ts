@@ -243,5 +243,13 @@ export interface AIDiscoverResponseDTO {
   usedEmbeddings: boolean;
 }
 
+export interface OverviewDTO {
+  categories: CategoryDTO[];
+  recentResources: ResourceDTO[];
+  favouriteResources: ResourceDTO[];
+  totalResources: number;
+  aiSettings: AISettingsDTO;
+}
+
 export type ThemePreference = 'light' | 'dark' | 'system';
 export type NavSection = 'home' | 'resources' | 'categories' | 'favourites' | 'discover' | 'settings';

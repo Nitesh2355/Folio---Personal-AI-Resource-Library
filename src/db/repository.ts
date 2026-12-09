@@ -340,19 +340,17 @@ async function hydrateResources(
   if (rows.length === 0) return [];
   const ids = rows.map((r) => Number(r.id));
 
-  const [catLinksRes, catsRes, tagLinksRes, tagsRes, embRes, attRes] = await Promise.all([
+  const [catLinksRes, tagLinksRes, embRes, attRes] = await Promise.all([
     supabase
       .from('resource_categories')
       .select('resource_id, category_id')
       .eq('user_id', userId)
       .in('resource_id', ids),
-    supabase.from('categories').select('id, name').eq('user_id', userId),
     supabase
       .from('resource_tags')
       .select('resource_id, tag_id')
       .eq('user_id', userId)
       .in('resource_id', ids),
-    supabase.from('tags').select('id, name').eq('user_id', userId),
     supabase
       .from('resource_embeddings')
       .select('resource_id')
@@ -367,11 +365,36 @@ async function hydrateResources(
   ]);
 
   if (catLinksRes.error) throw catLinksRes.error;
-  if (catsRes.error) throw catsRes.error;
   if (tagLinksRes.error) throw tagLinksRes.error;
-  if (tagsRes.error) throw tagsRes.error;
   if (embRes.error) throw embRes.error;
   if (attRes.error) throw attRes.error;
+
+  const neededCatIds = Array.from(
+    new Set((catLinksRes.data ?? []).map((link) => Number(link.category_id)))
+  );
+  const neededTagIds = Array.from(
+    new Set((tagLinksRes.data ?? []).map((link) => Number(link.tag_id)))
+  );
+
+  const [catsRes, tagsRes] = await Promise.all([
+    neededCatIds.length > 0
+      ? supabase
+          .from('categories')
+          .select('id, name')
+          .eq('user_id', userId)
+          .in('id', neededCatIds)
+      : Promise.resolve({ data: [] as { id: number; name: string }[], error: null }),
+    neededTagIds.length > 0
+      ? supabase
+          .from('tags')
+          .select('id, name')
+          .eq('user_id', userId)
+          .in('id', neededTagIds)
+      : Promise.resolve({ data: [] as { id: number; name: string }[], error: null }),
+  ]);
+
+  if (catsRes.error) throw catsRes.error;
+  if (tagsRes.error) throw tagsRes.error;
 
   const catNameById = new Map<number, string>();
   for (const c of catsRes.data ?? []) {

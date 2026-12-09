@@ -13,10 +13,10 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: ['icon.svg', 'favicon-32x32.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'Folio — Personal AI Resource Library',
+          name: 'Folio - Personal AI Resource Library',
           short_name: 'Folio',
           description: 'Save anything. Organize everything. Find anything. Your personal cloud-synced AI resource library.',
           theme_color: '#6D28D9',
@@ -47,6 +47,7 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globIgnores: ['**/assets/aistudio/**'],
           navigateFallbackDenylist: [/^\/api\//, /^\/auth\//],
           runtimeCaching: [
             {
@@ -83,32 +84,64 @@ export default defineConfig(() => {
           enabled: false,
         },
       }),
-      // Copies src/assets into dist/ so root-relative URLs still resolve in production builds.
+      // Clean previously published hashed build artifacts from public/ before Vite copies public/ into dist/
+      // so stale bundles never accumulate across builds or bloat the PWA precache manifest.
       {
-        name: 'copy-unbundled-src-assets',
+        name: 'clean-stale-published-assets',
         apply: 'build',
+        buildStart(): void {
+          const publicDir = path.resolve(import.meta.dirname, 'public');
+          const publicAssetsDir = path.join(publicDir, 'assets');
+          if (fs.existsSync(publicAssetsDir)) {
+            for (const entry of fs.readdirSync(publicAssetsDir)) {
+              if (/\.(js|css|map)$/i.test(entry)) {
+                fs.rmSync(path.join(publicAssetsDir, entry), { force: true });
+              }
+            }
+          }
+          if (fs.existsSync(publicDir)) {
+            for (const entry of fs.readdirSync(publicDir)) {
+              if (/^(workbox-.*\.js|sw\.js|registerSW\.js|manifest\.webmanifest|index\.html)$/i.test(entry)) {
+                fs.rmSync(path.join(publicDir, entry), { force: true });
+              }
+            }
+          }
+        },
         closeBundle(error?: Error): void {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
           }
-          // Vercel's Express deployment serves public/ assets from its CDN.
-          // Publish the finished Vite SPA there after each production build.
-          const publicDir = path.resolve(__dirname, 'public');
-          if (fs.existsSync(distDir)) {
-            fs.cpSync(distDir, publicDir, { recursive: true, force: true });
-          }
         },
       },
     ],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id: string) {
+            if (!id.includes('node_modules')) return undefined;
+            if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/scheduler/')) {
+              return 'vendor-react';
+            }
+            if (id.includes('/@supabase/')) {
+              return 'vendor-supabase';
+            }
+            if (id.includes('/lucide-react/')) {
+              return 'vendor-icons';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {

@@ -321,6 +321,12 @@ export const supabaseSessionRefreshMiddleware = async (
     return next();
   }
 
+  // Skip SSR cookie refresh when an explicit Bearer token is supplied — requireAuth
+  // verifies the Bearer JWT directly, avoiding a duplicate Supabase Auth round-trip per API call.
+  if (req.headers.authorization?.startsWith('Bearer ')) {
+    return next();
+  }
+
   // Only invoke SSR refresh when an actual Supabase auth-token session cookie is present
   const cookieHeader = req.headers.cookie ?? '';
   if (!/sb-[^=;]+-auth-token(?:\.\d+)?=/i.test(cookieHeader)) {

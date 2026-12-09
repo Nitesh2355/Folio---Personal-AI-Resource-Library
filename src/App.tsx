@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
   Folder,
@@ -25,16 +25,40 @@ import {
 } from './lib/navigation';
 import type { AISettingsDTO, AttachmentDTO, CategoryDTO, ResourceDTO } from './shared/types';
 import { AuthScreen } from './components/AuthScreen';
-import { EmailVerificationScreen } from './components/EmailVerificationScreen';
 import { HomeView } from './components/HomeView';
-import { ResourceListView } from './components/ResourceListView';
-import { CategoriesView } from './components/CategoriesView';
-import { AIDiscoverView } from './components/AIDiscoverView';
-import { SettingsView } from './components/SettingsView';
-import { ResourceFormModal } from './components/ResourceFormModal';
-import { ResourceDetailModal } from './components/ResourceDetailModal';
 import { OfflineBanner, PWAInstallButton } from './components/PWAControls';
 import { AISearchIcon, BrandMark, Button, ToastStack, type ToastItem } from './components/ui/Primitives';
+
+const EmailVerificationScreen = lazy(() =>
+  import('./components/EmailVerificationScreen').then((m) => ({ default: m.EmailVerificationScreen }))
+);
+const ResourceListView = lazy(() =>
+  import('./components/ResourceListView').then((m) => ({ default: m.ResourceListView }))
+);
+const CategoriesView = lazy(() =>
+  import('./components/CategoriesView').then((m) => ({ default: m.CategoriesView }))
+);
+const AIDiscoverView = lazy(() =>
+  import('./components/AIDiscoverView').then((m) => ({ default: m.AIDiscoverView }))
+);
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
+const ResourceFormModal = lazy(() =>
+  import('./components/ResourceFormModal').then((m) => ({ default: m.ResourceFormModal }))
+);
+const ResourceDetailModal = lazy(() =>
+  import('./components/ResourceDetailModal').then((m) => ({ default: m.ResourceDetailModal }))
+);
+
+const ViewFallback: React.FC = () => (
+  <div className="py-16 flex items-center justify-center">
+    <span
+      aria-label="Loading view"
+      className="h-5 w-5 rounded-full border-2 border-violet-600/25 border-t-violet-600 dark:border-violet-400/25 dark:border-t-violet-400 animate-spin"
+    />
+  </div>
+);
 
 const AppContent: React.FC = () => {
   const {
@@ -76,6 +100,7 @@ const AppContent: React.FC = () => {
   const [totalResources, setTotalResources] = useState(0);
   const [aiSettings, setAISettings] = useState<AISettingsDTO | null>(null);
   const [initialLoading, setInitialLoading] = useState(true);
+  const [overviewError, setOverviewError] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
 
   // Modals & Popovers
@@ -385,54 +410,84 @@ const AppContent: React.FC = () => {
   // Notify user after successful email verification redirect
   useEffect(() => {
     if (verifiedNotice && user) {
-      pushToast('Email verified — welcome to Folio!');
+      pushToast('Email verified - welcome to Folio!');
       clearVerifiedNotice();
     }
   }, [verifiedNotice, user, pushToast, clearVerifiedNotice]);
 
-  // Load core library data when signed in
-  const loadOverviewData = useCallback(async () => {
-    if (!user) return;
-    try {
-      const [catsRes, recentRes, favRes, aiRes] = await Promise.all([
-        api.listCategories(),
-        api.listResources({ sort: 'newest', limit: 6 }),
-        api.listResources({ favourite: true, sort: 'newest', limit: 6 }),
-        api.getAISettings(),
-      ]);
+  // Load core library data in 1 combined HTTP request (with instant per-user snapshot hydration)
+  const loadOverviewData = useCallback(
+    async (options?: { hydrateCacheFirst?: boolean }) => {
+      if (!user) return;
+      const uid = user.uid;
+      let hydratedFromCache = false;
 
-      setCategories(catsRes.categories);
-      setRecentResources(recentRes.items);
-      setFavouriteResources(favRes.items);
-      setTotalResources(recentRes.total);
-      setAISettings(aiRes);
-
-      cacheResources([...recentRes.items, ...favRes.items]);
-      saveOfflineSnapshot(user.uid, recentRes.items, catsRes.categories);
-    } catch {
-      const cached = loadOfflineSnapshot(user.uid);
-      if (cached) {
-        setCategories(cached.categories);
-        setRecentResources(cached.resources);
-        setFavouriteResources(cached.resources.filter((r) => r.isFavourite));
-        setTotalResources(cached.resources.length);
-        cacheResources(cached.resources);
+      if (options?.hydrateCacheFirst) {
+        const cached = loadOfflineSnapshot(uid);
+        if (cached) {
+          hydratedFromCache = true;
+          const cachedFavs =
+            cached.favouriteResources ?? cached.resources.filter((r) => r.isFavourite);
+          setCategories(cached.categories);
+          setRecentResources(cached.resources);
+          setFavouriteResources(cachedFavs);
+          setTotalResources(cached.totalResources ?? cached.resources.length);
+          cacheResources([...cached.resources, ...cachedFavs]);
+          setInitialLoading(false);
+        }
       }
-    } finally {
-      setInitialLoading(false);
-    }
-  }, [user, cacheResources]);
+
+      try {
+        setOverviewError(null);
+        const overview = await api.getOverview();
+        setCategories(overview.categories);
+        setRecentResources(overview.recentResources);
+        setFavouriteResources(overview.favouriteResources);
+        setTotalResources(overview.totalResources);
+        setAISettings(overview.aiSettings);
+
+        cacheResources([...overview.recentResources, ...overview.favouriteResources]);
+        saveOfflineSnapshot(uid, overview.recentResources, overview.categories, {
+          favouriteResources: overview.favouriteResources,
+          totalResources: overview.totalResources,
+        });
+      } catch (err) {
+        if (!hydratedFromCache) {
+          const cached = loadOfflineSnapshot(uid);
+          if (cached) {
+            const cachedFavs =
+              cached.favouriteResources ?? cached.resources.filter((r) => r.isFavourite);
+            setCategories(cached.categories);
+            setRecentResources(cached.resources);
+            setFavouriteResources(cachedFavs);
+            setTotalResources(cached.totalResources ?? cached.resources.length);
+            cacheResources([...cached.resources, ...cachedFavs]);
+          } else {
+            setOverviewError(
+              err instanceof Error
+                ? err.message
+                : 'Could not load your library right now. Check your connection and retry.'
+            );
+          }
+        }
+      } finally {
+        setInitialLoading(false);
+      }
+    },
+    [user, cacheResources]
+  );
 
   useEffect(() => {
     if (user && !isPasswordRecovery) {
       setInitialLoading(true);
-      void loadOverviewData();
+      void loadOverviewData({ hydrateCacheFirst: true });
     } else if (!user) {
       setCategories([]);
       setRecentResources([]);
       setFavouriteResources([]);
       setTotalResources(0);
       setAISettings(null);
+      setOverviewError(null);
       setInitialLoading(false);
     }
   }, [user, isPasswordRecovery, loadOverviewData]);
@@ -470,129 +525,164 @@ const AppContent: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [user, formOpen, detailResource, activeNav, activeCategoryId, navigateTo, openResourceForm]);
 
-  const handleToggleFavourite = async (resource: ResourceDTO) => {
-    const nextValue = !resource.isFavourite;
-    const updatedLocal: ResourceDTO = { ...resource, isFavourite: nextValue };
-    resourceCacheRef.current.set(resource.id, updatedLocal);
+  const handleToggleFavourite = useCallback(
+    async (resource: ResourceDTO) => {
+      const nextValue = !resource.isFavourite;
+      const updatedLocal: ResourceDTO = { ...resource, isFavourite: nextValue };
+      resourceCacheRef.current.set(resource.id, updatedLocal);
 
-    setRecentResources((prev) =>
-      prev.map((r) => (r.id === resource.id ? { ...r, isFavourite: nextValue } : r))
-    );
-    setFavouriteResources((prev) => {
-      if (nextValue) {
-        const exists = prev.some((r) => r.id === resource.id);
-        return exists
-          ? prev.map((r) => (r.id === resource.id ? updatedLocal : r))
-          : [updatedLocal, ...prev].slice(0, 6);
+      setRecentResources((prev) =>
+        prev.map((r) => (r.id === resource.id ? { ...r, isFavourite: nextValue } : r))
+      );
+      setFavouriteResources((prev) => {
+        if (nextValue) {
+          const exists = prev.some((r) => r.id === resource.id);
+          return exists
+            ? prev.map((r) => (r.id === resource.id ? updatedLocal : r))
+            : [updatedLocal, ...prev].slice(0, 6);
+        }
+        return prev.filter((r) => r.id !== resource.id);
+      });
+      setDetailResource((prev) => (prev?.id === resource.id ? updatedLocal : prev));
+
+      try {
+        const updated = await api.updateResource(resource.id, { isFavourite: nextValue });
+        resourceCacheRef.current.set(updated.id, updated);
+        setRefreshTick((t) => t + 1);
+        setDetailResource((prev) => (prev?.id === updated.id ? updated : prev));
+        pushToast(nextValue ? 'Added to favourites' : 'Removed from favourites');
+      } catch {
+        void loadOverviewData();
+        pushToast('Could not update favourite status.', 'error');
       }
-      return prev.filter((r) => r.id !== resource.id);
-    });
-    if (detailResource?.id === resource.id) {
-      setDetailResource(updatedLocal);
-    }
+    },
+    [loadOverviewData, pushToast]
+  );
 
-    try {
-      const updated = await api.updateResource(resource.id, { isFavourite: nextValue });
-      resourceCacheRef.current.set(updated.id, updated);
-      setRefreshTick((t) => t + 1);
-      if (detailResource?.id === updated.id) {
-        setDetailResource(updated);
+  const handleDeleteResource = useCallback(
+    async (resourceId: number) => {
+      try {
+        await api.deleteResource(resourceId);
+        resourceCacheRef.current.delete(resourceId);
+        setRecentResources((prev) => prev.filter((r) => r.id !== resourceId));
+        setFavouriteResources((prev) => prev.filter((r) => r.id !== resourceId));
+        setTotalResources((t) => Math.max(0, t - 1));
+        setRefreshTick((t) => t + 1);
+        void loadOverviewData();
+        void refreshProfile();
+        pushToast('Resource deleted');
+      } catch (err) {
+        pushToast(err instanceof Error ? err.message : 'Failed to delete resource.', 'error');
+        throw err;
       }
-      pushToast(nextValue ? 'Added to favourites' : 'Removed from favourites');
-    } catch {
-      void loadOverviewData();
-      pushToast('Could not update favourite status.', 'error');
-    }
-  };
+    },
+    [loadOverviewData, refreshProfile, pushToast]
+  );
 
-  const handleDeleteResource = async (resourceId: number) => {
-    try {
-      await api.deleteResource(resourceId);
-      resourceCacheRef.current.delete(resourceId);
-      setRecentResources((prev) => prev.filter((r) => r.id !== resourceId));
-      setFavouriteResources((prev) => prev.filter((r) => r.id !== resourceId));
-      setTotalResources((t) => Math.max(0, t - 1));
+  const handleResourceSaved = useCallback(
+    (saved: ResourceDTO, isNew: boolean) => {
+      resourceCacheRef.current.set(saved.id, saved);
       setRefreshTick((t) => t + 1);
       void loadOverviewData();
       void refreshProfile();
-      pushToast('Resource deleted');
-    } catch (err) {
-      pushToast(err instanceof Error ? err.message : 'Failed to delete resource.', 'error');
-      throw err;
-    }
-  };
+      setDetailResource((prev) => (prev?.id === saved.id ? saved : prev));
+      pushToast(isNew ? 'Resource saved to your library' : 'Resource updated');
+    },
+    [loadOverviewData, refreshProfile, pushToast]
+  );
 
-  const handleResourceSaved = (saved: ResourceDTO, isNew: boolean) => {
-    resourceCacheRef.current.set(saved.id, saved);
-    setRefreshTick((t) => t + 1);
-    void loadOverviewData();
-    void refreshProfile();
-    if (detailResource?.id === saved.id) {
-      setDetailResource(saved);
-    }
-    pushToast(isNew ? 'Resource saved to your library' : 'Resource updated');
-  };
+  const handleAttachmentsChanged = useCallback(
+    (resourceId: number, attachments: AttachmentDTO[]) => {
+      const patchResource = (r: ResourceDTO): ResourceDTO =>
+        r.id === resourceId ? { ...r, attachments, attachmentCount: attachments.length } : r;
 
-  const handleAttachmentsChanged = (resourceId: number, attachments: AttachmentDTO[]) => {
-    const patchResource = (r: ResourceDTO): ResourceDTO =>
-      r.id === resourceId ? { ...r, attachments, attachmentCount: attachments.length } : r;
+      const existing = resourceCacheRef.current.get(resourceId);
+      if (existing) {
+        resourceCacheRef.current.set(resourceId, patchResource(existing));
+      }
+      setRecentResources((prev) => prev.map(patchResource));
+      setFavouriteResources((prev) => prev.map(patchResource));
+      setDetailResource((prev) => (prev && prev.id === resourceId ? patchResource(prev) : prev));
+      setEditingResource((prev) => (prev && prev.id === resourceId ? patchResource(prev) : prev));
+      setRefreshTick((t) => t + 1);
+    },
+    []
+  );
 
-    const existing = resourceCacheRef.current.get(resourceId);
-    if (existing) {
-      resourceCacheRef.current.set(resourceId, patchResource(existing));
-    }
-    setRecentResources((prev) => prev.map(patchResource));
-    setFavouriteResources((prev) => prev.map(patchResource));
-    setDetailResource((prev) => (prev && prev.id === resourceId ? patchResource(prev) : prev));
-    setEditingResource((prev) => (prev && prev.id === resourceId ? patchResource(prev) : prev));
-    setRefreshTick((t) => t + 1);
-  };
-
-  const handleOpenResourceById = async (resourceId: number) => {
-    const cached =
-      resourceCacheRef.current.get(resourceId) ||
-      recentResources.find((r) => r.id === resourceId) ||
-      favouriteResources.find((r) => r.id === resourceId);
-    if (cached) {
-      openResourceDetail(cached);
-      return;
-    }
-    try {
-      const res = await api.listResources({ limit: 100 });
-      cacheResources(res.items);
-      const found = res.items.find((r) => r.id === resourceId);
-      if (found) {
+  const handleOpenResourceById = useCallback(
+    async (resourceId: number) => {
+      const cached = resourceCacheRef.current.get(resourceId);
+      if (cached) {
+        openResourceDetail(cached);
+        return;
+      }
+      try {
+        const found = await api.getResource(resourceId);
+        resourceCacheRef.current.set(found.id, found);
         openResourceDetail(found);
-      } else {
+      } catch {
         pushToast('Resource could not be found.', 'error');
       }
-    } catch {
-      pushToast('Could not load resource details.', 'error');
-    }
-  };
+    },
+    [openResourceDetail, pushToast]
+  );
 
-  const handleOpenAddResource = (categoryId?: number | null) => {
-    openResourceForm({
-      editing: null,
-      presetCategoryId: categoryId ?? null,
-    });
-  };
+  const handleOpenAddResource = useCallback(
+    (categoryId?: number | null) => {
+      openResourceForm({
+        editing: null,
+        presetCategoryId: categoryId ?? null,
+      });
+    },
+    [openResourceForm]
+  );
 
-  const handleOpenEditResource = (resource: ResourceDTO) => {
-    openResourceForm({
-      editing: resource,
-      presetCategoryId: null,
-    });
-  };
+  const handleOpenEditResource = useCallback(
+    (resource: ResourceDTO) => {
+      openResourceForm({
+        editing: resource,
+        presetCategoryId: null,
+      });
+    },
+    [openResourceForm]
+  );
+
+  const handleNavClick = useCallback(
+    (section: NavSection) => {
+      navigateTo({ nav: section });
+    },
+    [navigateTo]
+  );
+
+  const navItems = useMemo<
+    {
+      id: NavSection;
+      label: string;
+      icon: React.FC<{ className?: string }>;
+      count?: number;
+    }[]
+  >(
+    () => [
+      { id: 'home', label: 'Home', icon: Home },
+      { id: 'resources', label: 'All Resources', icon: Bookmark, count: totalResources },
+      { id: 'categories', label: 'Categories', icon: Folder, count: categories.length },
+      { id: 'favourites', label: 'Favourites', icon: Star },
+      { id: 'discover', label: 'AI Discover', icon: AISearchIcon },
+      { id: 'settings', label: 'Settings', icon: SettingsIcon },
+    ],
+    [totalResources, categories.length]
+  );
 
   if (isVerifyRoute) {
     return (
-      <EmailVerificationScreen
-        onBackToApp={() => {
-          window.history.replaceState(DEFAULT_ROUTE_STATE, '', '/');
-          setIsVerifyRoute(false);
-        }}
-      />
+      <Suspense fallback={<ViewFallback />}>
+        <EmailVerificationScreen
+          onBackToApp={() => {
+            window.history.replaceState(DEFAULT_ROUTE_STATE, '', '/');
+            setIsVerifyRoute(false);
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -625,24 +715,6 @@ const AppContent: React.FC = () => {
 
   const activeCategory = categories.find((c) => c.id === activeCategoryId) || null;
   const aiConfigured = Boolean(aiSettings?.configured);
-
-  const navItems: {
-    id: NavSection;
-    label: string;
-    icon: React.FC<{ className?: string }>;
-    count?: number;
-  }[] = [
-    { id: 'home', label: 'Home', icon: Home },
-    { id: 'resources', label: 'All Resources', icon: Bookmark, count: totalResources },
-    { id: 'categories', label: 'Categories', icon: Folder, count: categories.length },
-    { id: 'favourites', label: 'Favourites', icon: Star },
-    { id: 'discover', label: 'AI Discover', icon: AISearchIcon },
-    { id: 'settings', label: 'Settings', icon: SettingsIcon },
-  ];
-
-  const handleNavClick = (section: NavSection) => {
-    navigateTo({ nav: section });
-  };
 
   return (
     <div className="min-h-screen flex flex-col bg-transparent text-neutral-900 dark:text-neutral-100">
@@ -860,6 +932,18 @@ const AppContent: React.FC = () => {
 
           {/* Active Workspace View */}
           <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-32 md:py-8 min-w-0">
+            {overviewError && activeNav === 'home' && (
+              <div
+                role="alert"
+                className="mb-5 text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 rounded-xl px-4 py-3 flex items-center justify-between gap-3"
+              >
+                <span>{overviewError}</span>
+                <Button variant="secondary" size="sm" onClick={() => void loadOverviewData()}>
+                  Retry
+                </Button>
+              </div>
+            )}
+
             {activeNav === 'home' && (
               <HomeView
                 displayName={displayName}
@@ -879,77 +963,79 @@ const AppContent: React.FC = () => {
               />
             )}
 
-            {activeNav === 'resources' && (
-              <ResourceListView
-                title="All Resources"
-                subtitle="Search, filter, and browse your complete saved library."
-                categories={categories}
-                initialSearch={libraryInitialSearch}
-                refreshTick={refreshTick}
-                onOpenResource={openResourceDetail}
-                onToggleFavourite={handleToggleFavourite}
-                onAddResource={() => handleOpenAddResource(null)}
-              />
-            )}
+            <Suspense fallback={<ViewFallback />}>
+              {activeNav === 'resources' && (
+                <ResourceListView
+                  title="All Resources"
+                  subtitle="Search, filter, and browse your complete saved library."
+                  categories={categories}
+                  initialSearch={libraryInitialSearch}
+                  refreshTick={refreshTick}
+                  onOpenResource={openResourceDetail}
+                  onToggleFavourite={handleToggleFavourite}
+                  onAddResource={() => handleOpenAddResource(null)}
+                />
+              )}
 
-            {activeNav === 'favourites' && (
-              <ResourceListView
-                title="Favourites"
-                subtitle="Your starred go-to tools, guides, and references."
-                categories={categories}
-                favouritesOnly
-                refreshTick={refreshTick}
-                onOpenResource={openResourceDetail}
-                onToggleFavourite={handleToggleFavourite}
-                onAddResource={() => handleOpenAddResource(null)}
-              />
-            )}
+              {activeNav === 'favourites' && (
+                <ResourceListView
+                  title="Favourites"
+                  subtitle="Your starred go-to tools, guides, and references."
+                  categories={categories}
+                  favouritesOnly
+                  refreshTick={refreshTick}
+                  onOpenResource={openResourceDetail}
+                  onToggleFavourite={handleToggleFavourite}
+                  onAddResource={() => handleOpenAddResource(null)}
+                />
+              )}
 
-            {activeNav === 'categories' && activeCategoryId === null && (
-              <CategoriesView
-                categories={categories}
-                onSelectCategory={(catId) => navigateTo({ nav: 'categories', categoryId: catId })}
-                onCategoriesChanged={(next) => {
-                  setCategories(next);
-                  setRefreshTick((t) => t + 1);
-                }}
-                onToast={pushToast}
-              />
-            )}
+              {activeNav === 'categories' && activeCategoryId === null && (
+                <CategoriesView
+                  categories={categories}
+                  onSelectCategory={(catId) => navigateTo({ nav: 'categories', categoryId: catId })}
+                  onCategoriesChanged={(next) => {
+                    setCategories(next);
+                    setRefreshTick((t) => t + 1);
+                  }}
+                  onToast={pushToast}
+                />
+              )}
 
-            {activeNav === 'categories' && activeCategoryId !== null && (
-              <ResourceListView
-                title={activeCategory?.name || 'Category'}
-                subtitle={activeCategory?.description || 'Resources saved in this category.'}
-                categories={categories}
-                lockedCategoryId={activeCategoryId}
-                refreshTick={refreshTick}
-                onOpenResource={openResourceDetail}
-                onToggleFavourite={handleToggleFavourite}
-                onAddResource={() => handleOpenAddResource(activeCategoryId)}
-                onBack={handleBackToCategories}
-              />
-            )}
+              {activeNav === 'categories' && activeCategoryId !== null && (
+                <ResourceListView
+                  title={activeCategory?.name || 'Category'}
+                  subtitle={activeCategory?.description || 'Resources saved in this category.'}
+                  categories={categories}
+                  lockedCategoryId={activeCategoryId}
+                  refreshTick={refreshTick}
+                  onOpenResource={openResourceDetail}
+                  onToggleFavourite={handleToggleFavourite}
+                  onAddResource={() => handleOpenAddResource(activeCategoryId)}
+                  onBack={handleBackToCategories}
+                />
+              )}
 
-            {activeNav === 'discover' && (
-              <AIDiscoverView
-                aiConfigured={aiConfigured}
-                providerName={
-                  aiSettings?.provider === 'openai' ? 'OpenAI' : 'Google Gemini'
-                }
-                initialQuery={discoverInitialQuery}
-                onOpenSettings={() => navigateTo({ nav: 'settings' })}
-                onOpenResource={openResourceDetail}
-              />
-            )}
+              {activeNav === 'discover' && (
+                <AIDiscoverView
+                  aiConfigured={aiConfigured}
+                  providerName={
+                    aiSettings?.provider === 'openai' ? 'OpenAI' : 'Google Gemini'
+                  }
+                  initialQuery={discoverInitialQuery}
+                  onOpenSettings={() => navigateTo({ nav: 'settings' })}
+                  onOpenResource={openResourceDetail}
+                />
+              )}
 
-            {activeNav === 'settings' && (
-              <SettingsView
-                aiSettings={aiSettings}
-                onAISettingsUpdated={(next) => setAISettings(next)}
-                onToast={pushToast}
-              />
-            )}
+              {activeNav === 'settings' && (
+                <SettingsView
+                  aiSettings={aiSettings}
+                  onAISettingsUpdated={(next) => setAISettings(next)}
+                  onToast={pushToast}
+                />
+              )}
+            </Suspense>
           </main>
         </div>
       </div>
@@ -1071,30 +1157,36 @@ const AppContent: React.FC = () => {
         </div>
       </nav>
 
-      {/* Modals */}
-      <ResourceFormModal
-        open={formOpen}
-        onClose={closeActiveOverlay}
-        categories={categories}
-        aiConfigured={aiConfigured}
-        editingResource={editingResource}
-        initialCategoryId={presetCategoryId}
-        onSaved={handleResourceSaved}
-        onAttachmentsChanged={handleAttachmentsChanged}
-        onCategoryCreated={(cat) => setCategories((prev) => [...prev, cat])}
-        onOpenExisting={(id) => void handleOpenResourceById(id)}
-        onOpenAISettings={() => navigateTo({ nav: 'settings' })}
-      />
+      {/* Modals (lazy-loaded on demand so they never bloat initial page load) */}
+      <Suspense fallback={null}>
+        {formOpen && (
+          <ResourceFormModal
+            open={formOpen}
+            onClose={closeActiveOverlay}
+            categories={categories}
+            aiConfigured={aiConfigured}
+            editingResource={editingResource}
+            initialCategoryId={presetCategoryId}
+            onSaved={handleResourceSaved}
+            onAttachmentsChanged={handleAttachmentsChanged}
+            onCategoryCreated={(cat) => setCategories((prev) => [...prev, cat])}
+            onOpenExisting={(id) => void handleOpenResourceById(id)}
+            onOpenAISettings={() => navigateTo({ nav: 'settings' })}
+          />
+        )}
 
-      <ResourceDetailModal
-        resource={detailResource}
-        onClose={closeActiveOverlay}
-        onEdit={handleOpenEditResource}
-        onDelete={handleDeleteResource}
-        onToggleFavourite={handleToggleFavourite}
-        onAttachmentsChanged={handleAttachmentsChanged}
-        onToast={pushToast}
-      />
+        {detailResource && (
+          <ResourceDetailModal
+            resource={detailResource}
+            onClose={closeActiveOverlay}
+            onEdit={handleOpenEditResource}
+            onDelete={handleDeleteResource}
+            onToggleFavourite={handleToggleFavourite}
+            onAttachmentsChanged={handleAttachmentsChanged}
+            onToast={pushToast}
+          />
+        )}
+      </Suspense>
 
       <ToastStack
         toasts={toasts}

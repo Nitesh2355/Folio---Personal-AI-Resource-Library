@@ -35,7 +35,7 @@ interface ResourceCardProps {
   onToggleFavourite: (resource: ResourceDTO) => void;
 }
 
-export const ResourceCard: React.FC<ResourceCardProps> = ({
+export const ResourceCard: React.FC<ResourceCardProps> = React.memo(({
   resource,
   variant = 'list',
   onOpen,
@@ -250,4 +250,5 @@ export const ResourceCard: React.FC<ResourceCardProps> = ({
       </div>
     </article>
   );
-};
+});
+ResourceCard.displayName = 'ResourceCard';

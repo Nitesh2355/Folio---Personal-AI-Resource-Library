@@ -1,5 +1,5 @@
 {
-  "name": "Folio — Personal AI Resource Library",
+  "name": "Folio - Personal AI Resource Library",
   "description": "Save anything. Organize everything. Find anything. Your personal cloud-synced AI resource library for tools, repositories, videos, articles, and tutorials.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

@@ -362,16 +362,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => media.removeEventListener('change', onChange);
   }, [theme]);
 
+  const profileFetchInFlightRef = useRef<Promise<void> | null>(null);
+
   const loadCloudProfile = useCallback(async () => {
-    try {
-      const data = await api.getProfile();
-      setProfile(data);
-      if (data.themePreference) {
-        setThemeState(data.themePreference);
-      }
-    } catch (error) {
-      console.error('Could not fetch cloud profile:', error);
+    if (profileFetchInFlightRef.current) {
+      return profileFetchInFlightRef.current;
     }
+    const task = (async () => {
+      try {
+        const data = await api.getProfile();
+        setProfile(data);
+        if (data.themePreference) {
+          setThemeState(data.themePreference);
+        }
+      } catch (error) {
+        console.error('Could not fetch cloud profile:', error);
+      } finally {
+        profileFetchInFlightRef.current = null;
+      }
+    })();
+    profileFetchInFlightRef.current = task;
+    return task;
   }, []);
 
   const refreshAuthUser = useCallback(async () => {
@@ -585,18 +596,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const init = async () => {
       try {
-        const diag = await runAuthDiagnostics();
-        if (!active) return;
-
-        if (!diag.envPopulated || !diag.clientInitialized) {
-          setConfigError(
-            diag.issues[0] ||
-              'Supabase environment variables (NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) are not configured.'
-          );
-          setLoading(false);
-          return;
-        }
-
         const supabase = await getSupabaseClient();
         if (!active) return;
         supabaseRef.current = supabase;
@@ -713,23 +712,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         if (!active) return;
 
-        // Fetch fresh user metadata/identities when a session exists
-        let authUser: AuthUser | null = toAuthUser(session?.user ?? null);
-        if (session?.access_token) {
-          const { data: freshUserData, error: freshErr } = await supabase.auth.getUser(
-            session.access_token
-          );
-          if (!freshErr && freshUserData.user && active) {
-            authUser = toAuthUser(freshUserData.user);
-          } else if (freshErr && freshErr.status === 401) {
-            // Stale/revoked session token — clear cleanly so user sees sign-in instead of broken API calls
-            await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
-            clearFallbackAuthMirror();
-            authUser = null;
-          }
-        }
-
-        if (!active) return;
+        // Render immediately from the persisted session so startup never blocks on an
+        // extra network round-trip, then verify & refresh user metadata in the background.
+        const authUser: AuthUser | null = toAuthUser(session?.user ?? null);
         setUser(authUser);
         if (authUser) {
           void loadCloudProfile();
@@ -737,6 +722,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setProfile(null);
         }
         setLoading(false);
+
+        if (session?.access_token) {
+          const tokenToVerify = session.access_token;
+          void supabase.auth
+            .getUser(tokenToVerify)
+            .then(async ({ data: freshUserData, error: freshErr }) => {
+              if (!active) return;
+              if (!freshErr && freshUserData.user) {
+                setUser(toAuthUser(freshUserData.user));
+              } else if (freshErr && freshErr.status === 401) {
+                // Stale/revoked session token - clear cleanly so user sees sign-in instead of broken API calls
+                await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+                clearFallbackAuthMirror();
+                clearOfflineSnapshot();
+                if (active) {
+                  setUser(null);
+                  setProfile(null);
+                }
+              }
+            })
+            .catch(() => {
+              // Network offline or transient error - keep cached session usable offline
+            });
+        }
 
         logSafeAuthDiagnostic({
           method: 'session_boot',
@@ -750,6 +759,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         const { data: sub } = supabase.auth.onAuthStateChange((event, nextSession) => {
           if (!active) return;
+          if (event === 'INITIAL_SESSION') return;
           if (event === 'PASSWORD_RECOVERY') {
             setIsPasswordRecovery(true);
           }
@@ -757,7 +767,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setUser(nextUser);
           if (nextUser) {
             setOAuthError(null);
-            void loadCloudProfile();
+            if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
+              void loadCloudProfile();
+            }
           } else {
             setProfile(null);
             setIsPasswordRecovery(false);
@@ -782,7 +794,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       active = false;
       unsubscribe?.();
     };
-  }, [loadCloudProfile, runAuthDiagnostics]);
+  }, [loadCloudProfile]);
 
   const setTheme = useCallback(
     (next: ThemePreference) => {

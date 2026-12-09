@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   LayoutGrid,
@@ -60,6 +60,9 @@ export const ResourceListView: React.FC<ResourceListViewProps> = ({
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const requestSeqRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+
   useEffect(() => {
     setSearch(initialSearch);
     setDebouncedSearch(initialSearch);
@@ -74,12 +77,23 @@ export const ResourceListView: React.FC<ResourceListViewProps> = ({
   }, [lockedCategoryId]);
 
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(search.trim()), 220);
+    const trimmed = search.trim();
+    if (trimmed === debouncedSearch) return;
+    const timer = setTimeout(() => setDebouncedSearch(trimmed), 220);
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [search, debouncedSearch]);
 
   const fetchResources = useCallback(
     async (offset = 0, append = false) => {
+      if (!append) {
+        abortRef.current?.abort();
+      }
+      const controller = new AbortController();
+      if (!append) {
+        abortRef.current = controller;
+      }
+      const reqId = ++requestSeqRef.current;
+
       if (append) {
         setLoadingMore(true);
       } else {
@@ -88,22 +102,30 @@ export const ResourceListView: React.FC<ResourceListViewProps> = ({
       setError(null);
 
       try {
-        const res = await api.listResources({
-          q: debouncedSearch || undefined,
-          categoryId: lockedCategoryId ?? (selectedCategory ? Number(selectedCategory) : undefined),
-          resourceType: (selectedType as ResourceType) || undefined,
-          favourite: favouritesOnly || undefined,
-          sort,
-          limit: 30,
-          offset,
-        });
+        const res = await api.listResources(
+          {
+            q: debouncedSearch || undefined,
+            categoryId: lockedCategoryId ?? (selectedCategory ? Number(selectedCategory) : undefined),
+            resourceType: (selectedType as ResourceType) || undefined,
+            favourite: favouritesOnly || undefined,
+            sort,
+            limit: 30,
+            offset,
+          },
+          { signal: controller.signal }
+        );
+        if (reqId !== requestSeqRef.current) return;
         setResources((prev) => (append ? [...prev, ...res.items] : res.items));
         setTotal(res.total);
       } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (reqId !== requestSeqRef.current) return;
         setError(err instanceof Error ? err.message : 'Could not load resources.');
       } finally {
-        setLoading(false);
-        setLoadingMore(false);
+        if (reqId === requestSeqRef.current) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
       }
     },
     [debouncedSearch, lockedCategoryId, selectedCategory, selectedType, favouritesOnly, sort]
@@ -111,6 +133,9 @@ export const ResourceListView: React.FC<ResourceListViewProps> = ({
 
   useEffect(() => {
     void fetchResources(0, false);
+    return () => {
+      abortRef.current?.abort();
+    };
   }, [fetchResources, refreshTick]);
 
   const hasActiveFilters = Boolean(

@@ -6,7 +6,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
-import { requireAuth, type AuthRequest } from './src/middleware/auth.ts';
+import { invalidateProfileCache, requireAuth, type AuthRequest } from './src/middleware/auth.ts';
 import {
   getSupabaseEnv,
   isSupabaseConfigured,
@@ -177,7 +177,20 @@ async function createServerApp() {
   const app = express();
   const PORT = Number(process.env.PORT || 3000);
 
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
+  app.use('/api', (req, res, next) => {
+    if (req.path !== '/health' && req.path !== '/public-config') {
+      res.setHeader('Cache-Control', 'private, no-store');
+    }
+    next();
+  });
   app.use(express.json({ limit: '1mb' }));
 
   // Refresh expiring Supabase SSR auth cookies across requests
@@ -227,6 +240,29 @@ async function createServerApp() {
     },
   });
 
+  // ── Combined Dashboard Bootstrap (1 request instead of 4) ─────────────────
+  app.get('/api/overview', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      const supabase = req.supabase!;
+      const userId = req.profile!.id;
+      const [categories, recentRes, favRes, aiSettings] = await Promise.all([
+        listUserCategories(supabase, userId),
+        listResources({ supabase, userId, sort: 'newest', limit: 6, offset: 0 }),
+        listResources({ supabase, userId, favouriteOnly: true, sort: 'newest', limit: 6, offset: 0 }),
+        getAISettingsDTO(supabase, userId),
+      ]);
+      res.json({
+        categories,
+        recentResources: recentRes.items,
+        favouriteResources: favRes.items,
+        totalResources: recentRes.total,
+        aiSettings,
+      });
+    } catch (error: unknown) {
+      res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to load library overview.' });
+    }
+  });
+
   // ── Profile & Account ─────────────────────────────────────────────────────
   app.get('/api/me', requireAuth, async (req: AuthRequest, res) => {
     try {
@@ -245,6 +281,7 @@ async function createServerApp() {
     }
     try {
       const updated = await updateUserProfile(req.supabase!, req.profile!.id, parsed.data);
+      invalidateProfileCache(req.profile!.id);
       res.json(updated);
     } catch (error: unknown) {
       res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to update profile.' });
@@ -258,6 +295,7 @@ async function createServerApp() {
         await deleteAttachmentsFromSupabase(req.supabase!, storagePaths);
       }
       await deleteUserAccountData(req.supabase!, req.profile!.id);
+      invalidateProfileCache(req.profile!.id);
       res.json({ deleted: true });
     } catch (error: unknown) {
       res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to delete account data.' });
