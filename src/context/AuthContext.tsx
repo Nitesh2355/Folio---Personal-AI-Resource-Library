@@ -911,6 +911,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         };
 
+        let broadcastChannel: BroadcastChannel | null = null;
+        try {
+          if (typeof BroadcastChannel !== 'undefined') {
+            broadcastChannel = new BroadcastChannel('folio_oauth_channel');
+            broadcastChannel.onmessage = (event: MessageEvent) => {
+              const msg = event.data as { type?: string; handshakeId?: string } | undefined;
+              if (msg?.type === 'FOLIO_OAUTH_HANDSHAKE' && msg.handshakeId === handshakeId) {
+                void attemptClaim();
+              }
+            };
+          }
+        } catch {
+          broadcastChannel = null;
+        }
+
         const pollTimer = setInterval(() => {
           if (settled) return;
           void attemptClaim();
@@ -929,6 +944,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         const cleanup = () => {
           window.removeEventListener('message', onMessage);
+          if (broadcastChannel) {
+            try {
+              broadcastChannel.close();
+            } catch {
+              // ignore
+            }
+          }
           clearInterval(pollTimer);
           clearTimeout(timeoutTimer);
         };
@@ -955,8 +977,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const height = 680;
         const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
         const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - height) / 2));
+        // Open about:blank synchronously inside the user gesture, then navigate directly to the
+        // external OAuth provider URL so iframe-only preview containers are never loaded in a popup.
         popup = window.open(
-          `/auth/google?intent=${intentParam}&handshake=${handshakeId}`,
+          'about:blank',
           'folio_google_oauth',
           `width=${width},height=${height},left=${left},top=${top},menubar=no,toolbar=no,status=no,resizable=yes,scrollbars=yes`
         );
@@ -964,6 +988,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           throw new Error(
             'Your browser blocked the Google sign-in popup. Please allow popups for this site and try again.'
           );
+        }
+        try {
+          popup.document.title = 'Sign in with Google…';
+          popup.document.body.style.margin = '0';
+          popup.document.body.style.background = '#0B0C0F';
+          const el = popup.document.createElement('div');
+          el.style.cssText =
+            'font-family:system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;color:#E5E7EB;font-size:14px;';
+          el.textContent = 'Connecting to Google…';
+          popup.document.body.replaceChildren(el);
+        } catch {
+          // ignore
         }
       }
 
@@ -983,6 +1019,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           await new Promise((resolve) => setTimeout(resolve, 4000));
           return;
         }
+
+        const urlRes = await fetch('/api/auth/google/url', {
+          method: 'POST',
+          headers: authRequestHeaders(true),
+          credentials: 'same-origin',
+          body: JSON.stringify({
+            intent: intentParam,
+            handshakeId,
+          }),
+        });
+        const urlPayload = (await urlRes.json().catch(() => ({}))) as {
+          ok?: boolean;
+          authUrl?: string;
+          error?: string;
+          code?: string;
+        };
+        if (!urlRes.ok || !urlPayload.ok || !urlPayload.authUrl) {
+          throw new AuthActionError(
+            urlPayload.error || 'Could not start Google sign-in. Please try again.',
+            urlPayload.code || 'oauth_start_failed'
+          );
+        }
+
+        popup!.location.replace(urlPayload.authUrl);
 
         // Start listening/polling immediately so instant Google account selections never race
         await awaitPopupHandshake(
@@ -1145,49 +1205,136 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setOAuthErrorCode(null);
       setOAuthSuggestedEmail(null);
 
-      const res = await fetch('/api/auth/signin-password', {
-        method: 'POST',
-        headers: authRequestHeaders(true),
-        credentials: 'same-origin',
-        body: JSON.stringify({
-          email: email.trim(),
-          password,
-        }),
-      });
-
-      const payload = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        code?: string;
-        error?: string;
-        accessToken?: string;
-        refreshToken?: string;
-      };
-
-      if (!res.ok || !payload.ok || !payload.accessToken || !payload.refreshToken) {
-        logSafeAuthDiagnostic({
-          method: 'email_signin',
-          stage: 'client_password_signin_rejected',
-          supabaseErrorCode: payload.code ?? `http_${res.status}`,
-          supabaseErrorMessage: payload.error ?? 'Incorrect email or password.',
-          hasSession: false,
-          callbackCompleted: false,
-          dashboardRecognizedUser: false,
-        });
-        throw new AuthActionError(
-          payload.error || 'Incorrect email or password. Please try again.',
-          payload.code || 'signin_failed'
-        );
+      const trimmedEmail = email.trim();
+      if (!trimmedEmail) {
+        throw new AuthActionError('Please enter your email address.', 'validation_error');
+      }
+      if (!password) {
+        throw new AuthActionError('Please enter your password.', 'validation_error');
       }
 
       const supabase = await getSupabaseClient();
-      await activateClientSession(
-        supabase,
-        payload.accessToken,
-        payload.refreshToken,
-        'email_signin'
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: trimmedEmail,
+        password,
+      });
+
+      if (error || !data.session) {
+        const rawMsg = (error?.message || '').toLowerCase();
+        const rawCode = (error?.code || '').toLowerCase();
+
+        logSafeAuthDiagnostic({
+          method: 'email_signin',
+          stage: 'client_password_signin_rejected',
+          supabaseErrorCode: error?.code ?? 'signin_failed',
+          supabaseErrorMessage: error?.message ?? 'No session returned from signInWithPassword.',
+          hasSession: false,
+          callbackCompleted: false,
+          dashboardRecognizedUser: false,
+          storageMode: getBrowserAuthStorageMode(),
+        });
+
+        if (rawCode === 'email_not_confirmed' || rawMsg.includes('email not confirmed')) {
+          throw new AuthActionError(
+            'Your email address is not verified yet. Please check your inbox and click the confirmation link before signing in.',
+            'email_not_confirmed'
+          );
+        }
+
+        if (
+          rawCode === 'over_request_rate_limit' ||
+          rawMsg.includes('rate limit') ||
+          rawMsg.includes('too many requests')
+        ) {
+          throw new AuthActionError(
+            'Too many sign-in attempts. Please wait a moment before trying again.',
+            'rate_limited'
+          );
+        }
+
+        if (
+          rawMsg.includes('fetch failed') ||
+          rawMsg.includes('failed to fetch') ||
+          rawMsg.includes('network')
+        ) {
+          throw new AuthActionError(
+            'Could not reach the authentication service. Please check your connection and try again.',
+            'network'
+          );
+        }
+
+        if (
+          rawCode === 'invalid_credentials' ||
+          rawMsg.includes('invalid login credentials') ||
+          rawMsg.includes('invalid_credentials')
+        ) {
+          try {
+            const { data: exists, error: rpcErr } = await supabase.rpc('check_account_exists', {
+              p_email: trimmedEmail.toLowerCase(),
+            });
+            if (!rpcErr && exists === false) {
+              throw new AuthActionError(
+                'Account not found. Please create an account first.',
+                'account_not_found'
+              );
+            }
+          } catch (rpcCheckErr) {
+            if (rpcCheckErr instanceof AuthActionError) {
+              throw rpcCheckErr;
+            }
+            // RPC unavailable — fall through cleanly to invalid credentials message
+          }
+
+          throw new AuthActionError(
+            'Incorrect email or password. Please try again.',
+            'invalid_password'
+          );
+        }
+
+        throw new AuthActionError(
+          error?.message ? mapFriendlyAuthMessage(error.message) : 'Sign in failed. Please try again.',
+          error?.code || 'signin_failed'
+        );
+      }
+
+      // Confirm session persistence and hydrate React auth state cleanly
+      const { data: storedData } = await supabase.auth.getSession();
+      const persistedSession = Boolean(storedData.session?.access_token);
+
+      let resolvedUser = data.user ?? data.session.user ?? null;
+      const { data: freshData, error: freshErr } = await supabase.auth.getUser(
+        data.session.access_token
       );
+      if (!freshErr && freshData.user) {
+        resolvedUser = freshData.user;
+      }
+
+      const authUser = toAuthUser(resolvedUser);
+      if (!authUser) {
+        throw new AuthActionError(
+          'Your session could not be activated in this browser. Please try signing in again.',
+          'session_error'
+        );
+      }
+
+      setIsPasswordRecovery(false);
+      setOAuthError(null);
+      setOAuthErrorCode(null);
+      setOAuthSuggestedEmail(null);
+      setUser(authUser);
+      void loadCloudProfile();
+
+      logSafeAuthDiagnostic({
+        method: 'email_signin',
+        stage: 'client_session_activated',
+        hasSession: persistedSession || Boolean(data.session),
+        callbackCompleted: true,
+        dashboardRecognizedUser: true,
+        redirectDestination: '/',
+        storageMode: getBrowserAuthStorageMode(),
+      });
     },
-    [activateClientSession]
+    [loadCloudProfile]
   );
 
   const signUpWithEmail = useCallback(

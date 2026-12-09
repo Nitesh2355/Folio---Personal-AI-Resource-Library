@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bookmark,
   Folder,
@@ -6,7 +6,7 @@ import {
   LogOut,
   Moon,
   Plus,
-  Settings,
+  Settings as SettingsIcon,
   Sparkles,
   Star,
   Sun,
@@ -14,13 +14,19 @@ import {
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { api } from './lib/api';
 import { loadOfflineSnapshot, saveOfflineSnapshot } from './lib/offlineCache';
-import { useOnlineStatus } from './hooks/useOnlineStatus';
-import { logSafeAuthDiagnostic } from './shared/authDiagnosticsLog';
-import type { AISettingsDTO, AttachmentDTO, CategoryDTO, NavSection, ResourceDTO } from './shared/types';
+import {
+  DEFAULT_ROUTE_STATE,
+  isAuthPathname,
+  isFolioRouteState,
+  parseRouteFromLocation,
+  routesEqual,
+  routeToUrl,
+  type FolioRouteState,
+  type NavSection,
+} from './lib/navigation';
+import type { AISettingsDTO, AttachmentDTO, CategoryDTO, ResourceDTO } from './shared/types';
 import { AuthScreen } from './components/AuthScreen';
 import { EmailVerificationScreen } from './components/EmailVerificationScreen';
-import { BrandMark, Button, ToastStack, type ToastItem } from './components/ui/Primitives';
-import { OfflineBanner, PWAInstallButton } from './components/PWAControls';
 import { HomeView } from './components/HomeView';
 import { ResourceListView } from './components/ResourceListView';
 import { CategoriesView } from './components/CategoriesView';
@@ -28,24 +34,10 @@ import { AIDiscoverView } from './components/AIDiscoverView';
 import { SettingsView } from './components/SettingsView';
 import { ResourceFormModal } from './components/ResourceFormModal';
 import { ResourceDetailModal } from './components/ResourceDetailModal';
+import { OfflineBanner, PWAInstallButton } from './components/PWAControls';
+import { BrandMark, Button, ToastStack, type ToastItem } from './components/ui/Primitives';
 
-const NAV_ITEMS: {
-  id: Exclude<NavSection, 'settings'>;
-  label: string;
-  mobileLabel: string;
-  icon: React.FC<{ className?: string }>;
-}[] = [
-  { id: 'home', label: 'Home', mobileLabel: 'Home', icon: Home },
-  { id: 'resources', label: 'All Resources', mobileLabel: 'Library', icon: Bookmark },
-  { id: 'categories', label: 'Categories', mobileLabel: 'Categories', icon: Folder },
-  { id: 'favourites', label: 'Favourites', mobileLabel: 'Favourites', icon: Star },
-  { id: 'discover', label: 'AI Discover', mobileLabel: 'Discover', icon: Sparkles },
-];
-
-const MOBILE_LEFT_TABS = NAV_ITEMS.slice(0, 2);
-const MOBILE_RIGHT_TABS = NAV_ITEMS.slice(2, 4);
-
-const WorkspaceShell: React.FC = () => {
+const AppContent: React.FC = () => {
   const {
     user,
     profile,
@@ -55,292 +47,550 @@ const WorkspaceShell: React.FC = () => {
     clearVerifiedNotice,
     resolvedTheme,
     setTheme,
-    refreshProfile,
     logout,
+    refreshProfile,
   } = useAuth();
-  const [isVerifyRoute, setIsVerifyRoute] = useState(
+
+  const [isVerifyRoute, setIsVerifyRoute] = useState<boolean>(
     () => typeof window !== 'undefined' && window.location.pathname === '/auth/verify'
   );
-  const isOnline = useOnlineStatus();
 
-  const [activeNav, setActiveNav] = useState<NavSection>('home');
-  const [resources, setResources] = useState<ResourceDTO[]>([]);
+  // Initialize navigation state directly from the current URL so page refreshes restore the exact screen
+  const initialRouteRef = useRef<FolioRouteState>(
+    typeof window !== 'undefined' && !isAuthPathname(window.location.pathname)
+      ? parseRouteFromLocation(window.location.pathname, window.location.search)
+      : { ...DEFAULT_ROUTE_STATE }
+  );
+
+  const [activeNav, setActiveNav] = useState<NavSection>(initialRouteRef.current.nav);
+  const [activeCategoryId, setActiveCategoryId] = useState<number | null>(
+    initialRouteRef.current.categoryId
+  );
+  const [libraryInitialSearch, setLibraryInitialSearch] = useState(initialRouteRef.current.search);
+  const [discoverInitialQuery, setDiscoverInitialQuery] = useState(
+    initialRouteRef.current.discoverQuery
+  );
+
   const [categories, setCategories] = useState<CategoryDTO[]>([]);
-  const [aiSettings, setAiSettings] = useState<AISettingsDTO | null>(null);
-  const [dataLoading, setDataLoading] = useState(true);
+  const [recentResources, setRecentResources] = useState<ResourceDTO[]>([]);
+  const [favouriteResources, setFavouriteResources] = useState<ResourceDTO[]>([]);
+  const [totalResources, setTotalResources] = useState(0);
+  const [aiSettings, setAISettings] = useState<AISettingsDTO | null>(null);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [refreshTick, setRefreshTick] = useState(0);
 
-  const [activeCategoryId, setActiveCategoryId] = useState<number | null>(null);
-  const [libraryInitialSearch, setLibraryInitialSearch] = useState('');
-  const [discoverInitialQuery, setDiscoverInitialQuery] = useState('');
-
-  // Modals
-  const [formModalOpen, setFormModalOpen] = useState(false);
+  // Modals & Popovers
+  const [formOpen, setFormOpen] = useState(false);
   const [editingResource, setEditingResource] = useState<ResourceDTO | null>(null);
   const [presetCategoryId, setPresetCategoryId] = useState<number | null>(null);
-  const [selectedResource, setSelectedResource] = useState<ResourceDTO | null>(null);
+  const [detailResource, setDetailResource] = useState<ResourceDTO | null>(null);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
 
-  // Toasts
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
+  // Navigation refs for synchronous, race-free History API coordination
+  const routeRef = useRef<FolioRouteState>(initialRouteRef.current);
+  const previousBaseRouteRef = useRef<FolioRouteState | null>(null);
+  const overlayPushedRef = useRef<boolean>(false);
+  const resourceCacheRef = useRef<Map<number, ResourceDTO>>(new Map());
+  const wasSignedInRef = useRef<boolean>(false);
+  const profileMenuRef = useRef<HTMLDivElement | null>(null);
+
   const pushToast = useCallback((message: string, tone: 'default' | 'error' = 'default') => {
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setToasts((prev) => [...prev.slice(-3), { id, message, tone }]);
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev.slice(-2), { id, message, tone }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3600);
+    }, 3400);
   }, []);
 
-  const fetchAllData = useCallback(async () => {
-    if (!user) return;
-    setDataLoading(true);
-    try {
-      const [resData, catData, aiData] = await Promise.all([
-        api.listResources({ limit: 500, sort: 'newest' }),
-        api.listCategories(),
-        api.getAISettings(),
-      ]);
-      setResources(resData.items);
-      setCategories(catData.categories);
-      setAiSettings(aiData);
-      saveOfflineSnapshot(user.uid, resData.items, catData.categories);
-    } catch (err) {
-      const cached = loadOfflineSnapshot(user.uid);
-      if (cached) {
-        setResources(cached.resources);
-        setCategories(cached.categories);
-      } else if (isOnline) {
-        pushToast(err instanceof Error ? err.message : 'Failed to load library.', 'error');
+  const cacheResources = useCallback((items: ResourceDTO[]) => {
+    for (const item of items) {
+      resourceCacheRef.current.set(item.id, item);
+    }
+  }, []);
+
+  // Apply a FolioRouteState to React view & modal states
+  const applyRouteToState = useCallback(
+    (next: FolioRouteState, options?: { scrollTop?: boolean }) => {
+      const prev = routeRef.current;
+      routeRef.current = next;
+
+      setActiveNav(next.nav);
+      setActiveCategoryId(next.categoryId);
+      setLibraryInitialSearch(next.search);
+      setDiscoverInitialQuery(next.discoverQuery);
+      setProfileMenuOpen(false);
+
+      if (!next.overlay) {
+        overlayPushedRef.current = false;
+        setDetailResource(null);
+        setFormOpen(false);
+        setEditingResource(null);
+        setPresetCategoryId(null);
+      } else if (next.overlay.type === 'detail') {
+        const targetId = next.overlay.resourceId;
+        const cached = resourceCacheRef.current.get(targetId) ?? null;
+        setFormOpen(false);
+        setEditingResource(null);
+        setPresetCategoryId(null);
+        setDetailResource(cached);
+      } else if (next.overlay.type === 'form') {
+        setDetailResource(null);
+        const editTarget = next.overlay.editingId
+          ? (resourceCacheRef.current.get(next.overlay.editingId) ?? null)
+          : null;
+        setEditingResource(editTarget);
+        setPresetCategoryId(next.overlay.presetCategoryId);
+        setFormOpen(true);
       }
-    } finally {
-      setDataLoading(false);
-    }
-  }, [user, isOnline, pushToast]);
 
+      if (options?.scrollTop && (prev.nav !== next.nav || prev.categoryId !== next.categoryId)) {
+        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      }
+    },
+    []
+  );
+
+  // Unified section navigation — every tab, button, search redirect, and category drill-down uses this
+  const navigateTo = useCallback(
+    (
+      patch: {
+        nav: NavSection;
+        categoryId?: number | null;
+        search?: string;
+        discoverQuery?: string;
+      },
+      options?: { replace?: boolean }
+    ) => {
+      const next: FolioRouteState = {
+        folioNav: true,
+        nav: patch.nav,
+        categoryId: patch.nav === 'categories' ? (patch.categoryId ?? null) : null,
+        search: patch.nav === 'resources' ? (patch.search ?? '').trim() : '',
+        discoverQuery: patch.nav === 'discover' ? (patch.discoverQuery ?? '').trim() : '',
+        overlay: null,
+      };
+
+      const current = routeRef.current;
+
+      // Never push duplicate history entries for the exact same route
+      if (routesEqual(current, next)) {
+        setProfileMenuOpen(false);
+        return;
+      }
+
+      const nextUrl = routeToUrl(next);
+
+      // If navigating away directly from an open modal (e.g. "Configure AI" inside form),
+      // replace the modal history entry so Back returns to the underlying tab cleanly.
+      const shouldReplace = Boolean(options?.replace || current.overlay !== null);
+
+      if (!shouldReplace) {
+        previousBaseRouteRef.current = { ...current, overlay: null };
+        window.history.pushState(next, '', nextUrl);
+      } else {
+        window.history.replaceState(next, '', nextUrl);
+      }
+
+      overlayPushedRef.current = false;
+      applyRouteToState(next, { scrollTop: true });
+    },
+    [applyRouteToState]
+  );
+
+  // Open Resource Detail modal with clean history integration (so Android/browser Back closes it first)
+  const openResourceDetail = useCallback(
+    (resource: ResourceDTO) => {
+      resourceCacheRef.current.set(resource.id, resource);
+      const current = routeRef.current;
+      const next: FolioRouteState = {
+        ...current,
+        overlay: { type: 'detail', resourceId: resource.id },
+      };
+
+      if (routesEqual(current, next)) {
+        setDetailResource(resource);
+        return;
+      }
+
+      const nextUrl = routeToUrl(next);
+      if (current.overlay !== null) {
+        // Switching directly between overlays (e.g. Form -> Detail)
+        window.history.replaceState(next, '', nextUrl);
+      } else {
+        window.history.pushState(next, '', nextUrl);
+        overlayPushedRef.current = true;
+      }
+
+      routeRef.current = next;
+      setProfileMenuOpen(false);
+      setFormOpen(false);
+      setEditingResource(null);
+      setPresetCategoryId(null);
+      setDetailResource(resource);
+    },
+    []
+  );
+
+  // Open Add / Edit Resource modal with clean history integration
+  const openResourceForm = useCallback(
+    (options?: { editing?: ResourceDTO | null; presetCategoryId?: number | null }) => {
+      const editing = options?.editing ?? null;
+      const preset = options?.presetCategoryId ?? null;
+      if (editing) {
+        resourceCacheRef.current.set(editing.id, editing);
+      }
+
+      const current = routeRef.current;
+      const next: FolioRouteState = {
+        ...current,
+        overlay: {
+          type: 'form',
+          editingId: editing?.id ?? null,
+          presetCategoryId: editing ? null : preset,
+        },
+      };
+
+      if (routesEqual(current, next)) {
+        setEditingResource(editing);
+        setPresetCategoryId(editing ? null : preset);
+        setFormOpen(true);
+        return;
+      }
+
+      const nextUrl = routeToUrl(next);
+      if (current.overlay !== null) {
+        // Transitioning directly from Detail -> Edit replaces the overlay entry so Back returns to the list
+        window.history.replaceState(next, '', nextUrl);
+      } else {
+        window.history.pushState(next, '', nextUrl);
+        overlayPushedRef.current = true;
+      }
+
+      routeRef.current = next;
+      setProfileMenuOpen(false);
+      setDetailResource(null);
+      setEditingResource(editing);
+      setPresetCategoryId(editing ? null : preset);
+      setFormOpen(true);
+    },
+    []
+  );
+
+  // Close active modal cleanly, popping its pushed history entry when appropriate
+  const closeActiveOverlay = useCallback(() => {
+    const current = routeRef.current;
+    if (!current.overlay) {
+      setDetailResource(null);
+      setFormOpen(false);
+      setEditingResource(null);
+      setPresetCategoryId(null);
+      return;
+    }
+
+    if (
+      overlayPushedRef.current &&
+      isFolioRouteState(window.history.state) &&
+      window.history.state.overlay !== null
+    ) {
+      overlayPushedRef.current = false;
+      window.history.back();
+      return;
+    }
+
+    const baseRoute: FolioRouteState = { ...current, overlay: null };
+    window.history.replaceState(baseRoute, '', routeToUrl(baseRoute));
+    applyRouteToState(baseRoute);
+  }, [applyRouteToState]);
+
+  // Return from Category drill-down to Categories list without creating duplicate history entries
+  const handleBackToCategories = useCallback(() => {
+    const prev = previousBaseRouteRef.current;
+    if (prev && prev.nav === 'categories' && prev.categoryId === null && window.history.length > 1) {
+      previousBaseRouteRef.current = null;
+      window.history.back();
+      return;
+    }
+    navigateTo({ nav: 'categories', categoryId: null });
+  }, [navigateTo]);
+
+  // Stamp initial history entry and wire single authoritative popstate listener
   useEffect(() => {
-    if (user && verifiedNotice) {
-      pushToast('Email verified! Welcome to Folio.');
-      clearVerifiedNotice();
-    }
-  }, [user, verifiedNotice, pushToast, clearVerifiedNotice]);
+    if (isVerifyRoute || isAuthPathname(window.location.pathname)) return;
 
+    const initial = initialRouteRef.current;
+    const canonicalUrl = routeToUrl(initial, window.location.search);
+    if (!isFolioRouteState(window.history.state)) {
+      window.history.replaceState(initial, '', canonicalUrl);
+    }
+
+    const handlePopState = (event: PopStateEvent) => {
+      if (window.location.pathname === '/auth/verify') {
+        setIsVerifyRoute(true);
+        return;
+      }
+
+      const nextRoute = isFolioRouteState(event.state)
+        ? event.state
+        : parseRouteFromLocation(window.location.pathname, window.location.search);
+
+      // Keep overlayPushedRef in sync if user navigated Forward back into an overlay
+      overlayPushedRef.current = Boolean(nextRoute.overlay);
+      applyRouteToState(nextRoute, { scrollTop: false });
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [isVerifyRoute, applyRouteToState]);
+
+  // Reset URL cleanly when signing out so auth screen sits on '/'
   useEffect(() => {
     if (authLoading) return;
-    logSafeAuthDiagnostic({
-      method: 'dashboard_guard',
-      stage: user && !isPasswordRecovery ? 'dashboard_rendered' : 'auth_screen_rendered',
-      hasSession: Boolean(user),
-      callbackCompleted: true,
-      dashboardRecognizedUser: Boolean(user && !isPasswordRecovery),
-      redirectDestination: user && !isPasswordRecovery ? '/dashboard' : '/auth',
-    });
-  }, [authLoading, user, isPasswordRecovery]);
-
-  useEffect(() => {
     if (user) {
-      void fetchAllData();
-    } else {
-      setResources([]);
-      setCategories([]);
-      setAiSettings(null);
+      wasSignedInRef.current = true;
+      return;
     }
-  }, [user, fetchAllData]);
+    if (wasSignedInRef.current) {
+      wasSignedInRef.current = false;
+      previousBaseRouteRef.current = null;
+      overlayPushedRef.current = false;
+      resourceCacheRef.current.clear();
+      const homeRoute: FolioRouteState = { ...DEFAULT_ROUTE_STATE };
+      window.history.replaceState(homeRoute, '', '/');
+      applyRouteToState(homeRoute);
+    }
+  }, [user, authLoading, applyRouteToState]);
 
-  // Refresh when coming back online
+  // Close profile dropdown on outside click or Escape key
   useEffect(() => {
-    if (user && isOnline) {
-      void fetchAllData();
-    }
-  }, [isOnline, user, fetchAllData]);
+    if (!profileMenuOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
+        setProfileMenuOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setProfileMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [profileMenuOpen]);
 
-  // Keyboard shortcuts: Cmd/Ctrl+K to open search, 'n' when not typing to save resource
+  // Notify user after successful email verification redirect
+  useEffect(() => {
+    if (verifiedNotice && user) {
+      pushToast('Email verified — welcome to Folio!');
+      clearVerifiedNotice();
+    }
+  }, [verifiedNotice, user, pushToast, clearVerifiedNotice]);
+
+  // Load core library data when signed in
+  const loadOverviewData = useCallback(async () => {
+    if (!user) return;
+    try {
+      const [catsRes, recentRes, favRes, aiRes] = await Promise.all([
+        api.listCategories(),
+        api.listResources({ sort: 'newest', limit: 6 }),
+        api.listResources({ favourite: true, sort: 'newest', limit: 6 }),
+        api.getAISettings(),
+      ]);
+
+      setCategories(catsRes.categories);
+      setRecentResources(recentRes.items);
+      setFavouriteResources(favRes.items);
+      setTotalResources(recentRes.total);
+      setAISettings(aiRes);
+
+      cacheResources([...recentRes.items, ...favRes.items]);
+      saveOfflineSnapshot(user.uid, recentRes.items, catsRes.categories);
+    } catch {
+      const cached = loadOfflineSnapshot(user.uid);
+      if (cached) {
+        setCategories(cached.categories);
+        setRecentResources(cached.resources);
+        setFavouriteResources(cached.resources.filter((r) => r.isFavourite));
+        setTotalResources(cached.resources.length);
+        cacheResources(cached.resources);
+      }
+    } finally {
+      setInitialLoading(false);
+    }
+  }, [user, cacheResources]);
+
+  useEffect(() => {
+    if (user && !isPasswordRecovery) {
+      setInitialLoading(true);
+      void loadOverviewData();
+    } else if (!user) {
+      setCategories([]);
+      setRecentResources([]);
+      setFavouriteResources([]);
+      setTotalResources(0);
+      setAISettings(null);
+      setInitialLoading(false);
+    }
+  }, [user, isPasswordRecovery, loadOverviewData]);
+
+  // Keyboard shortcuts: Cmd/Ctrl+K (focus library search), N (add resource)
   useEffect(() => {
     if (!user) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setActiveNav('resources');
-        return;
-      }
       const target = e.target as HTMLElement | null;
-      const inInput =
+      const isInput =
         target &&
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT' ||
           target.isContentEditable);
-      if (!inInput && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'n') {
-        if (!formModalOpen && !selectedResource) {
-          e.preventDefault();
-          setEditingResource(null);
-          setPresetCategoryId(null);
-          setFormModalOpen(true);
-        }
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        navigateTo({ nav: 'resources' });
+        setTimeout(() => {
+          const searchEl = document.querySelector<HTMLInputElement>(
+            'input[placeholder*="Search titles"]'
+          );
+          searchEl?.focus();
+        }, 60);
+      } else if (!isInput && !formOpen && !detailResource && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        openResourceForm({
+          editing: null,
+          presetCategoryId: activeNav === 'categories' ? activeCategoryId : null,
+        });
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [user, formModalOpen, selectedResource]);
-
-  const openAddResource = (categoryId?: number | null) => {
-    setEditingResource(null);
-    setPresetCategoryId(categoryId ?? null);
-    setFormModalOpen(true);
-  };
-
-  const handleResourceSaved = async (saved: ResourceDTO, isNew: boolean) => {
-    setResources((prev) => {
-      const next = isNew ? [saved, ...prev] : prev.map((r) => (r.id === saved.id ? saved : r));
-      if (user) saveOfflineSnapshot(user.uid, next, categories);
-      return next;
-    });
-    if (selectedResource?.id === saved.id) {
-      setSelectedResource(saved);
-    }
-    pushToast(isNew ? 'Resource saved to your library' : 'Changes saved');
-    // Refresh categories counts & profile counts silently
-    try {
-      const [catData] = await Promise.all([api.listCategories(), refreshProfile()]);
-      setCategories(catData.categories);
-    } catch {
-      // ignore background refresh failure
-    }
-  };
-
-  const handleAttachmentsChanged = useCallback(
-    (resourceId: number, attachments: AttachmentDTO[]) => {
-      setResources((prev) => {
-        const next = prev.map((r) =>
-          r.id === resourceId ? { ...r, attachments, attachmentCount: attachments.length } : r
-        );
-        if (user) saveOfflineSnapshot(user.uid, next, categories);
-        return next;
-      });
-      setSelectedResource((prev) =>
-        prev && prev.id === resourceId
-          ? { ...prev, attachments, attachmentCount: attachments.length }
-          : prev
-      );
-      setEditingResource((prev) =>
-        prev && prev.id === resourceId
-          ? { ...prev, attachments, attachmentCount: attachments.length }
-          : prev
-      );
-    },
-    [user, categories]
-  );
+  }, [user, formOpen, detailResource, activeNav, activeCategoryId, navigateTo, openResourceForm]);
 
   const handleToggleFavourite = async (resource: ResourceDTO) => {
-    const nextFav = !resource.isFavourite;
-    // Optimistic only when online
-    if (!isOnline) {
-      pushToast('You are offline. Changes cannot be saved until reconnected.', 'error');
-      return;
-    }
-    try {
-      const updated = await api.updateResource(resource.id, { isFavourite: nextFav });
-      setResources((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
-      if (selectedResource?.id === updated.id) {
-        setSelectedResource(updated);
+    const nextValue = !resource.isFavourite;
+    const updatedLocal: ResourceDTO = { ...resource, isFavourite: nextValue };
+    resourceCacheRef.current.set(resource.id, updatedLocal);
+
+    setRecentResources((prev) =>
+      prev.map((r) => (r.id === resource.id ? { ...r, isFavourite: nextValue } : r))
+    );
+    setFavouriteResources((prev) => {
+      if (nextValue) {
+        const exists = prev.some((r) => r.id === resource.id);
+        return exists
+          ? prev.map((r) => (r.id === resource.id ? updatedLocal : r))
+          : [updatedLocal, ...prev].slice(0, 6);
       }
-      pushToast(nextFav ? 'Added to favourites' : 'Removed from favourites');
-    } catch (err) {
-      pushToast(err instanceof Error ? err.message : 'Could not update favourite.', 'error');
+      return prev.filter((r) => r.id !== resource.id);
+    });
+    if (detailResource?.id === resource.id) {
+      setDetailResource(updatedLocal);
+    }
+
+    try {
+      const updated = await api.updateResource(resource.id, { isFavourite: nextValue });
+      resourceCacheRef.current.set(updated.id, updated);
+      setRefreshTick((t) => t + 1);
+      if (detailResource?.id === updated.id) {
+        setDetailResource(updated);
+      }
+      pushToast(nextValue ? 'Added to favourites' : 'Removed from favourites');
+    } catch {
+      void loadOverviewData();
+      pushToast('Could not update favourite status.', 'error');
     }
   };
 
   const handleDeleteResource = async (resourceId: number) => {
     try {
       await api.deleteResource(resourceId);
-      setResources((prev) => prev.filter((r) => r.id !== resourceId));
+      resourceCacheRef.current.delete(resourceId);
+      setRecentResources((prev) => prev.filter((r) => r.id !== resourceId));
+      setFavouriteResources((prev) => prev.filter((r) => r.id !== resourceId));
+      setTotalResources((t) => Math.max(0, t - 1));
+      setRefreshTick((t) => t + 1);
+      void loadOverviewData();
+      void refreshProfile();
       pushToast('Resource deleted');
-      const [catData] = await Promise.all([api.listCategories(), refreshProfile()]);
-      setCategories(catData.categories);
     } catch (err) {
-      pushToast(err instanceof Error ? err.message : 'Could not delete resource.', 'error');
+      pushToast(err instanceof Error ? err.message : 'Failed to delete resource.', 'error');
+      throw err;
     }
   };
 
-  const refreshCategoriesAndResources = async () => {
-    const [resData, catData] = await Promise.all([
-      api.listResources({ limit: 500, sort: 'newest' }),
-      api.listCategories(),
-    ]);
-    setResources(resData.items);
-    setCategories(catData.categories);
+  const handleResourceSaved = (saved: ResourceDTO, isNew: boolean) => {
+    resourceCacheRef.current.set(saved.id, saved);
+    setRefreshTick((t) => t + 1);
+    void loadOverviewData();
+    void refreshProfile();
+    if (detailResource?.id === saved.id) {
+      setDetailResource(saved);
+    }
+    pushToast(isNew ? 'Resource saved to your library' : 'Resource updated');
   };
 
-  // Keep browser / Android back navigation inside the single-page app.
-  // Each in-app tab gets a history entry, so Back returns to the previous Folio tab
-  // instead of leaving the installed app or navigating away from the site.
-  useEffect(() => {
-    if (!user) return;
+  const handleAttachmentsChanged = (resourceId: number, attachments: AttachmentDTO[]) => {
+    const patchResource = (r: ResourceDTO): ResourceDTO =>
+      r.id === resourceId ? { ...r, attachments, attachmentCount: attachments.length } : r;
 
-    if (!window.history.state?.folioNavigation) {
-      window.history.replaceState(
-        { folioNavigation: true, nav: 'home' },
-        '',
-        window.location.href
-      );
+    const existing = resourceCacheRef.current.get(resourceId);
+    if (existing) {
+      resourceCacheRef.current.set(resourceId, patchResource(existing));
     }
+    setRecentResources((prev) => prev.map(patchResource));
+    setFavouriteResources((prev) => prev.map(patchResource));
+    setDetailResource((prev) => (prev && prev.id === resourceId ? patchResource(prev) : prev));
+    setEditingResource((prev) => (prev && prev.id === resourceId ? patchResource(prev) : prev));
+    setRefreshTick((t) => t + 1);
+  };
 
-    const handlePopState = (event: PopStateEvent) => {
-      const state = event.state as { folioNavigation?: boolean; nav?: NavSection } | null;
-      if (state?.folioNavigation && state.nav) {
-        setActiveNav(state.nav);
-        setActiveCategoryId(null);
-        setProfileMenuOpen(false);
-        setFormModalOpen(false);
-        setSelectedResource(null);
-        window.scrollTo({ top: 0, behavior: 'auto' });
-        return;
+  const handleOpenResourceById = async (resourceId: number) => {
+    const cached =
+      resourceCacheRef.current.get(resourceId) ||
+      recentResources.find((r) => r.id === resourceId) ||
+      favouriteResources.find((r) => r.id === resourceId);
+    if (cached) {
+      openResourceDetail(cached);
+      return;
+    }
+    try {
+      const res = await api.listResources({ limit: 100 });
+      cacheResources(res.items);
+      const found = res.items.find((r) => r.id === resourceId);
+      if (found) {
+        openResourceDetail(found);
+      } else {
+        pushToast('Resource could not be found.', 'error');
       }
+    } catch {
+      pushToast('Could not load resource details.', 'error');
+    }
+  };
 
-      // Keep a home entry at the bottom of Folio's history stack.
-      window.history.pushState(
-        { folioNavigation: true, nav: 'home' },
-        '',
-        window.location.href
-      );
-      setActiveNav('home');
-      setActiveCategoryId(null);
-      setProfileMenuOpen(false);
-      setFormModalOpen(false);
-      setSelectedResource(null);
-      window.scrollTo({ top: 0, behavior: 'auto' });
-    };
+  const handleOpenAddResource = (categoryId?: number | null) => {
+    openResourceForm({
+      editing: null,
+      presetCategoryId: categoryId ?? null,
+    });
+  };
 
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, [user]);
-
-  const handleNavigate = (section: NavSection) => {
-    if (user) {
-      window.history.pushState(
-        { folioNavigation: true, nav: section },
-        '',
-        window.location.href
-      );
-    }
-    setActiveNav(section);
-    setProfileMenuOpen(false);
-    if (section !== 'categories') {
-      setActiveCategoryId(null);
-    }
-    if (section !== 'resources') {
-      setLibraryInitialSearch('');
-    }
-    if (section !== 'discover') {
-      setDiscoverInitialQuery('');
-    }
-    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  const handleOpenEditResource = (resource: ResourceDTO) => {
+    openResourceForm({
+      editing: resource,
+      presetCategoryId: null,
+    });
   };
 
   if (isVerifyRoute) {
     return (
       <EmailVerificationScreen
         onBackToApp={() => {
-          window.history.replaceState({}, '', '/');
+          window.history.replaceState(DEFAULT_ROUTE_STATE, '', '/');
           setIsVerifyRoute(false);
         }}
       />
@@ -349,10 +599,13 @@ const WorkspaceShell: React.FC = () => {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#FAFAFB] dark:bg-[#0B0C0F]">
-        <div className="flex items-center gap-2.5 text-sm text-neutral-500 dark:text-neutral-400">
-          <BrandMark size={24} />
-          <span>Loading Folio…</span>
+      <div className="min-h-screen flex items-center justify-center bg-[#F8F9FB] dark:bg-[#0A0B0F]">
+        <div className="flex flex-col items-center gap-3.5">
+          <BrandMark size={36} />
+          <div className="flex items-center gap-2 text-xs font-medium text-neutral-500 dark:text-neutral-400">
+            <span className="h-3.5 w-3.5 rounded-full border-2 border-violet-600/30 border-t-violet-600 dark:border-violet-400/30 dark:border-t-violet-400 animate-spin" />
+            <span>Loading your library…</span>
+          </div>
         </div>
       </div>
     );
@@ -362,94 +615,121 @@ const WorkspaceShell: React.FC = () => {
     return <AuthScreen />;
   }
 
-  const displayName = profile?.displayName || user.displayName || user.email?.split('@')[0] || 'Account';
+  const displayName =
+    profile?.displayName || user.displayName || user.email?.split('@')[0] || 'User';
   const initials = displayName
     .split(/\s+/)
-    .map((s) => s[0])
+    .map((p) => p[0])
     .join('')
-    .toUpperCase()
-    .slice(0, 2);
+    .slice(0, 2)
+    .toUpperCase();
 
-  const currentTitle =
-    activeNav === 'home'
-      ? 'Home'
-      : activeNav === 'resources'
-        ? 'All Resources'
-        : activeNav === 'categories'
-          ? 'Categories'
-          : activeNav === 'favourites'
-            ? 'Favourites'
-            : activeNav === 'discover'
-              ? 'AI Discover'
-              : 'Settings';
+  const activeCategory = categories.find((c) => c.id === activeCategoryId) || null;
+  const aiConfigured = Boolean(aiSettings?.configured);
+
+  const navItems: {
+    id: NavSection;
+    label: string;
+    icon: React.FC<{ className?: string }>;
+    count?: number;
+  }[] = [
+    { id: 'home', label: 'Home', icon: Home },
+    { id: 'resources', label: 'All Resources', icon: Bookmark, count: totalResources },
+    { id: 'categories', label: 'Categories', icon: Folder, count: categories.length },
+    { id: 'favourites', label: 'Favourites', icon: Star },
+    { id: 'discover', label: 'AI Discover', icon: Sparkles },
+    { id: 'settings', label: 'Settings', icon: SettingsIcon },
+  ];
+
+  const handleNavClick = (section: NavSection) => {
+    navigateTo({ nav: section });
+  };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAFAFB] dark:bg-[#0B0C0F] text-neutral-900 dark:text-neutral-100">
+    <div className="min-h-screen flex flex-col bg-transparent text-neutral-900 dark:text-neutral-100">
       <OfflineBanner />
 
       <div className="flex-1 flex min-w-0">
-        {/* Desktop Left Sidebar */}
-        <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:fixed lg:inset-y-0 border-r border-neutral-200 dark:border-[#1E212B] bg-[#F6F6F8] dark:bg-[#0F1116]">
-          <div className="flex items-center justify-between px-4 h-14 border-b border-neutral-200/70 dark:border-[#1E212B]">
+        {/* Desktop Sidebar */}
+        <aside className="hidden md:flex md:flex-col w-64 shrink-0 border-r border-neutral-200/80 dark:border-[#1E222E] bg-white/90 dark:bg-[#0E1016]/95 backdrop-blur-md sticky top-0 h-screen">
+          {/* Brand */}
+          <div className="h-16 px-4 flex items-center justify-between border-b border-neutral-200/70 dark:border-[#1D212C]">
             <button
               type="button"
-              onClick={() => handleNavigate('home')}
-              className="flex items-center gap-2.5 cursor-pointer"
+              onClick={() => handleNavClick('home')}
+              className="flex items-center gap-2.5 cursor-pointer rounded-lg py-1 pr-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/30"
             >
-              <BrandMark size={24} />
-              <span className="font-display font-semibold text-sm tracking-tight text-neutral-900 dark:text-neutral-50">
+              <BrandMark size={28} />
+              <span className="font-display font-bold text-[15px] tracking-tight text-neutral-900 dark:text-neutral-50">
                 Folio
               </span>
             </button>
+            <button
+              type="button"
+              onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+              aria-label="Toggle color theme"
+              title={resolvedTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="h-8 w-8 flex items-center justify-center rounded-lg text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:text-neutral-100 dark:hover:bg-[#191D29] transition-colors cursor-pointer"
+            >
+              {resolvedTheme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
           </div>
 
-          <div className="p-3">
+          {/* Primary Add Button */}
+          <div className="px-3.5 pt-4 pb-2">
             <Button
               variant="primary"
-              size="md"
               className="w-full justify-between"
-              onClick={() => openAddResource(activeCategoryId)}
+              onClick={() =>
+                handleOpenAddResource(activeNav === 'categories' ? activeCategoryId : null)
+              }
             >
               <span className="inline-flex items-center gap-2">
                 <Plus className="w-4 h-4" />
-                <span>Add resource</span>
+                <span>Save resource</span>
               </span>
-              <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-white/15 text-white/90">
+              <kbd className="hidden lg:inline-flex items-center justify-center h-5 min-w-5 px-1 rounded-md text-[10px] font-mono font-medium bg-white/15 text-white/90">
                 N
               </kbd>
             </Button>
           </div>
 
-          <nav className="flex-1 px-2.5 py-1 space-y-0.5 overflow-y-auto" aria-label="Main navigation">
-            {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
-              const active = activeNav === id;
+          {/* Nav Links */}
+          <nav aria-label="Primary navigation" className="flex-1 px-3 py-2 space-y-0.5 overflow-y-auto">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeNav === item.id;
               return (
                 <button
-                  key={id}
+                  key={item.id}
                   type="button"
-                  onClick={() => handleNavigate(id)}
-                  className={`w-full flex items-center justify-between gap-2.5 px-3 h-9 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-white dark:bg-[#191C26] text-neutral-900 dark:text-neutral-50 shadow-2xs border border-neutral-200/80 dark:border-[#262A36]'
-                      : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 hover:bg-neutral-200/50 dark:hover:bg-[#161922]'
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => handleNavClick(item.id)}
+                  className={`w-full flex items-center justify-between gap-2.5 h-10 px-3 rounded-xl text-[13px] font-medium transition-all duration-150 cursor-pointer ${
+                    isActive
+                      ? 'bg-violet-50 text-violet-700 shadow-[inset_0_0_0_1px_rgba(124,58,237,0.14)] dark:bg-violet-500/12 dark:text-violet-300 dark:shadow-[inset_0_0_0_1px_rgba(139,92,246,0.22)]'
+                      : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100/80 dark:text-neutral-400 dark:hover:text-neutral-100 dark:hover:bg-[#161923]'
                   }`}
                 >
-                  <span className="flex items-center gap-2.5 truncate">
+                  <span className="flex items-center gap-2.5 min-w-0">
                     <Icon
                       className={`w-4 h-4 shrink-0 ${
-                        active ? 'text-violet-600 dark:text-violet-400' : ''
+                        isActive
+                          ? 'text-violet-600 dark:text-violet-400'
+                          : 'text-neutral-400 dark:text-neutral-500'
                       }`}
                     />
-                    <span className="truncate">{label}</span>
+                    <span className="truncate">{item.label}</span>
                   </span>
-                  {id === 'resources' && resources.length > 0 && (
-                    <span className="font-mono text-[11px] tabular-nums text-neutral-400 dark:text-neutral-500">
-                      {resources.length}
-                    </span>
-                  )}
-                  {id === 'favourites' && resources.some((r) => r.isFavourite) && (
-                    <span className="font-mono text-[11px] tabular-nums text-neutral-400 dark:text-neutral-500">
-                      {resources.filter((r) => r.isFavourite).length}
+                  {item.count !== undefined && item.count > 0 && (
+                    <span
+                      className={`font-mono text-[11px] tabular-nums ${
+                        isActive
+                          ? 'text-violet-600/80 dark:text-violet-300/80'
+                          : 'text-neutral-400 dark:text-neutral-500'
+                      }`}
+                    >
+                      {item.count}
                     </span>
                   )}
                 </button>
@@ -457,226 +737,217 @@ const WorkspaceShell: React.FC = () => {
             })}
           </nav>
 
-          {/* Sidebar Footer: PWA Install + Profile Menu */}
-          <div className="p-3 border-t border-neutral-200/70 dark:border-[#1E212B] space-y-2 relative">
+          {/* Footer: PWA Install + Account */}
+          <div className="p-3 border-t border-neutral-200/70 dark:border-[#1D212C] space-y-2">
             <PWAInstallButton compact />
 
-            {profileMenuOpen && (
-              <div className="absolute bottom-16 left-3 right-3 rounded-xl bg-white dark:bg-[#151821] border border-neutral-200 dark:border-[#262A36] shadow-lg p-1.5 space-y-0.5 z-30">
-                <button
-                  type="button"
-                  onClick={() => handleNavigate('settings')}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-[#1F2330] cursor-pointer"
-                >
-                  <Settings className="w-3.5 h-3.5" />
-                  <span>Settings & AI Keys</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTheme(resolvedTheme === 'dark' ? 'light' : 'dark');
-                    setProfileMenuOpen(false);
-                  }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-[#1F2330] cursor-pointer"
-                >
-                  {resolvedTheme === 'dark' ? (
-                    <Sun className="w-3.5 h-3.5" />
-                  ) : (
-                    <Moon className="w-3.5 h-3.5" />
-                  )}
-                  <span>Switch to {resolvedTheme === 'dark' ? 'light' : 'dark'} mode</span>
-                </button>
-                <div className="my-1 border-t border-neutral-200/70 dark:border-[#23262F]" />
-                <button
-                  type="button"
-                  onClick={() => void logout()}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Sign out</span>
-                </button>
-              </div>
-            )}
+            <div className="relative" ref={profileMenuRef}>
+              <button
+                type="button"
+                onClick={() => setProfileMenuOpen((v) => !v)}
+                aria-expanded={profileMenuOpen}
+                aria-haspopup="menu"
+                className="w-full flex items-center gap-2.5 p-2 rounded-xl hover:bg-neutral-100/80 dark:hover:bg-[#161923] transition-colors text-left cursor-pointer"
+              >
+                {user.photoURL ? (
+                  <img
+                    src={user.photoURL}
+                    alt={displayName}
+                    className="w-8 h-8 rounded-full object-cover shrink-0 ring-1 ring-neutral-200 dark:ring-[#282D3B]"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <div className="w-8 h-8 rounded-full bg-violet-100 dark:bg-violet-950/70 text-violet-700 dark:text-violet-300 ring-1 ring-violet-200/70 dark:ring-violet-800/40 flex items-center justify-center text-xs font-semibold shrink-0">
+                    {initials}
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-semibold text-neutral-900 dark:text-neutral-100 truncate">
+                    {displayName}
+                  </div>
+                  <div className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
+                    {user.email}
+                  </div>
+                </div>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setProfileMenuOpen((v) => !v)}
-              className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer ${
-                activeNav === 'settings' || profileMenuOpen
-                  ? 'bg-white dark:bg-[#191C26] border border-neutral-200/80 dark:border-[#262A36]'
-                  : 'hover:bg-neutral-200/50 dark:hover:bg-[#161922]'
-              }`}
-            >
-              {profile?.avatarUrl || user.photoURL ? (
-                <img
-                  src={profile?.avatarUrl || user.photoURL || ''}
-                  alt={displayName}
-                  referrerPolicy="no-referrer"
-                  className="w-7 h-7 rounded-full object-cover shrink-0 bg-neutral-200 dark:bg-neutral-800"
-                />
-              ) : (
-                <div className="w-7 h-7 rounded-full bg-violet-600/15 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300 flex items-center justify-center text-[11px] font-semibold shrink-0">
-                  {initials}
+              {profileMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute bottom-full left-0 right-0 mb-2 bg-white dark:bg-[#151822] border border-neutral-200/90 dark:border-[#262B3A] rounded-xl shadow-[0_12px_36px_-8px_rgba(15,23,42,0.2)] dark:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.6)] p-1.5 z-30"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      handleNavClick('settings');
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-[#1E2230] cursor-pointer transition-colors"
+                  >
+                    <SettingsIcon className="w-3.5 h-3.5 text-neutral-400" />
+                    <span>Settings</span>
+                  </button>
+                  <div className="my-1 border-t border-neutral-100 dark:border-[#222634]" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      void logout();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer transition-colors"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Sign out</span>
+                  </button>
                 </div>
               )}
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-medium text-neutral-900 dark:text-neutral-100 truncate">
-                  {displayName}
-                </p>
-                <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
-                  {user.email}
-                </p>
-              </div>
-            </button>
+            </div>
           </div>
         </aside>
 
-        {/* Main Column */}
-        <div className="flex-1 flex flex-col min-w-0 lg:pl-60">
-          {/* Mobile App Header */}
-          <header className="lg:hidden sticky top-0 z-30 h-[76px] shrink-0 px-4 sm:px-5 flex items-center justify-between gap-3 bg-white/95 dark:bg-[#101218]/95 backdrop-blur-xl border-b border-neutral-200 dark:border-[#272B36] shadow-sm">
+        {/* Main Content Column */}
+        <div className="flex-1 flex flex-col min-w-0">
+          {/* Compact Mobile Header (56px) */}
+          <header className="md:hidden sticky top-0 z-30 h-14 px-4 flex items-center justify-between border-b border-neutral-200/80 dark:border-[#1E222E] bg-white/92 dark:bg-[#0D0F15]/92 backdrop-blur-md">
             <button
               type="button"
-              onClick={() => handleNavigate('home')}
-              className="flex items-center gap-3 min-w-0 cursor-pointer"
+              onClick={() => handleNavClick('home')}
+              className="flex items-center gap-2.5 min-h-[44px] cursor-pointer"
             >
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-violet-600/10 ring-1 ring-violet-600/15 dark:bg-violet-500/15 dark:ring-violet-400/20">
-                <BrandMark size={30} />
-              </span>
-              <span className="flex min-w-0 flex-col items-start justify-center gap-1">
-                <span className="font-display text-[20px] font-bold leading-none tracking-tight text-neutral-950 dark:text-white">
-                  Folio
-                </span>
-                <span className="max-w-[145px] truncate text-xs font-medium leading-none text-neutral-500 dark:text-neutral-400">
-                  {currentTitle}
-                </span>
+              <BrandMark size={26} />
+              <span className="font-display font-bold text-[15px] tracking-tight text-neutral-900 dark:text-neutral-50">
+                Folio
               </span>
             </button>
 
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex items-center gap-1">
               <button
                 type="button"
-                onClick={() => handleNavigate('discover')}
-                aria-label="AI Discover"
-                className={`inline-flex h-10 items-center gap-2 rounded-xl px-3 text-sm font-semibold transition-colors cursor-pointer ${
+                onClick={() => handleNavClick('discover')}
+                aria-label="AI Search"
+                title="AI Search"
+                className={`h-10 w-10 flex items-center justify-center rounded-xl transition-colors cursor-pointer ${
                   activeNav === 'discover'
-                    ? 'bg-violet-600 text-white shadow-sm'
-                    : 'border border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100 dark:border-violet-400/20 dark:bg-violet-500/10 dark:text-violet-300 dark:hover:bg-violet-500/20'
+                    ? 'bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-400'
+                    : 'text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-[#191D28]'
                 }`}
               >
-                <Sparkles className="h-4 w-4" />
-                <span>AI</span>
+                <Sparkles className="w-4.5 h-4.5" />
               </button>
-
               <button
                 type="button"
-                onClick={() => handleNavigate('settings')}
-                aria-label="Account and settings"
-                className="flex h-10 w-10 items-center justify-center rounded-full border border-neutral-200 bg-white dark:border-[#303442] dark:bg-[#1A1D26] cursor-pointer"
+                onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+                aria-label="Toggle color theme"
+                className="h-10 w-10 flex items-center justify-center rounded-xl text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-[#191D28] transition-colors cursor-pointer"
               >
-                {profile?.avatarUrl || user.photoURL ? (
-                  <img
-                    src={profile?.avatarUrl || user.photoURL || ''}
-                    alt={displayName}
-                    referrerPolicy="no-referrer"
-                    className="h-8 w-8 rounded-full object-cover"
-                  />
-                ) : (
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-violet-600/15 text-xs font-semibold text-violet-700 dark:bg-violet-500/20 dark:text-violet-300">
-                    {initials}
-                  </span>
-                )}
+                {resolvedTheme === 'dark' ? <Sun className="w-4.5 h-4.5" /> : <Moon className="w-4.5 h-4.5" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleNavClick('settings')}
+                aria-label="Settings"
+                className={`h-10 w-10 flex items-center justify-center rounded-xl transition-colors cursor-pointer ${
+                  activeNav === 'settings'
+                    ? 'bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-400'
+                    : 'text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-[#191D28]'
+                }`}
+              >
+                <SettingsIcon className="w-4.5 h-4.5" />
               </button>
             </div>
           </header>
 
-          {/* Main Content Canvas */}
-          <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-10 py-6 lg:py-9 pb-28 lg:pb-12">
+          {/* Active Workspace View */}
+          <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-32 md:py-8 min-w-0">
             {activeNav === 'home' && (
               <HomeView
-                userName={displayName}
-                resources={resources}
+                displayName={displayName}
+                recentResources={recentResources}
+                favouriteResources={favouriteResources}
                 categories={categories}
-                loading={dataLoading}
-                onAddResource={() => openAddResource(null)}
-                onSelectResource={setSelectedResource}
+                totalResources={totalResources}
+                aiConfigured={aiConfigured}
+                loading={initialLoading}
+                onAddResource={() => handleOpenAddResource(null)}
+                onSearchLibrary={(q) => navigateTo({ nav: 'resources', search: q })}
+                onSearchWithAI={(q) => navigateTo({ nav: 'discover', discoverQuery: q })}
+                onNavigate={handleNavClick}
+                onOpenCategory={(catId) => navigateTo({ nav: 'categories', categoryId: catId })}
+                onOpenResource={openResourceDetail}
                 onToggleFavourite={handleToggleFavourite}
-                onNavigate={handleNavigate}
-                onSearchLibrary={(q) => {
-                  setLibraryInitialSearch(q);
-                  setActiveNav('resources');
-                }}
-                onSearchWithAI={(q) => {
-                  setDiscoverInitialQuery(q);
-                  setActiveNav('discover');
-                }}
-                onOpenCategory={(catId) => {
-                  setActiveCategoryId(catId);
-                  setActiveNav('categories');
-                }}
               />
             )}
 
             {activeNav === 'resources' && (
               <ResourceListView
-                key={`all-${libraryInitialSearch}`}
                 title="All Resources"
-                subtitle="Search, filter, and browse everything saved in your library."
-                resources={resources}
+                subtitle="Search, filter, and browse your complete saved library."
                 categories={categories}
-                loading={dataLoading}
                 initialSearch={libraryInitialSearch}
-                onAddResource={openAddResource}
-                onSelectResource={setSelectedResource}
+                refreshTick={refreshTick}
+                onOpenResource={openResourceDetail}
                 onToggleFavourite={handleToggleFavourite}
-              />
-            )}
-
-            {activeNav === 'categories' && (
-              <CategoriesView
-                categories={categories}
-                resources={resources}
-                loading={dataLoading}
-                activeCategoryId={activeCategoryId}
-                onSelectCategory={setActiveCategoryId}
-                onCategoriesChanged={refreshCategoriesAndResources}
-                onAddResource={openAddResource}
-                onSelectResource={setSelectedResource}
-                onToggleFavourite={handleToggleFavourite}
-                onToast={pushToast}
+                onAddResource={() => handleOpenAddResource(null)}
               />
             )}
 
             {activeNav === 'favourites' && (
               <ResourceListView
                 title="Favourites"
-                subtitle="Your bookmarked high-value resources."
-                resources={resources}
+                subtitle="Your starred go-to tools, guides, and references."
                 categories={categories}
-                loading={dataLoading}
-                favouriteOnly
-                onAddResource={() => openAddResource(null)}
-                onSelectResource={setSelectedResource}
+                favouritesOnly
+                refreshTick={refreshTick}
+                onOpenResource={openResourceDetail}
                 onToggleFavourite={handleToggleFavourite}
+                onAddResource={() => handleOpenAddResource(null)}
+              />
+            )}
+
+            {activeNav === 'categories' && activeCategoryId === null && (
+              <CategoriesView
+                categories={categories}
+                onSelectCategory={(catId) => navigateTo({ nav: 'categories', categoryId: catId })}
+                onCategoriesChanged={(next) => {
+                  setCategories(next);
+                  setRefreshTick((t) => t + 1);
+                }}
+                onToast={pushToast}
+              />
+            )}
+
+            {activeNav === 'categories' && activeCategoryId !== null && (
+              <ResourceListView
+                title={activeCategory?.name || 'Category'}
+                subtitle={activeCategory?.description || 'Resources saved in this category.'}
+                categories={categories}
+                lockedCategoryId={activeCategoryId}
+                refreshTick={refreshTick}
+                onOpenResource={openResourceDetail}
+                onToggleFavourite={handleToggleFavourite}
+                onAddResource={() => handleOpenAddResource(activeCategoryId)}
+                onBack={handleBackToCategories}
               />
             )}
 
             {activeNav === 'discover' && (
               <AIDiscoverView
-                aiSettings={aiSettings}
-                totalResources={resources.length}
+                aiConfigured={aiConfigured}
+                providerName={
+                  aiSettings?.provider === 'openai' ? 'OpenAI' : 'Google Gemini'
+                }
                 initialQuery={discoverInitialQuery}
-                onSelectResource={setSelectedResource}
-                onToggleFavourite={handleToggleFavourite}
-                onOpenAISettings={() => handleNavigate('settings')}
-                onAddResource={() => openAddResource(null)}
+                onOpenSettings={() => navigateTo({ nav: 'settings' })}
+                onOpenResource={openResourceDetail}
               />
             )}
 
             {activeNav === 'settings' && (
               <SettingsView
                 aiSettings={aiSettings}
-                onAISettingsUpdated={setAiSettings}
+                onAISettingsUpdated={(next) => setAISettings(next)}
                 onToast={pushToast}
               />
             )}
@@ -684,157 +955,148 @@ const WorkspaceShell: React.FC = () => {
         </div>
       </div>
 
-      {/* Mobile Sculpted Cutout Bottom Navigation */}
+      {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 px-3 pb-[max(0.625rem,env(safe-area-inset-bottom))] pointer-events-none"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pointer-events-none"
       >
-        <div className="relative max-w-md mx-auto h-[62px] pointer-events-auto">
-          {/* Elevated Circular + Add Button nestled in the center cutout */}
-          <button
-            type="button"
-            onClick={() => openAddResource(activeCategoryId)}
-            aria-label="Add resource"
-            className="absolute -top-[24px] left-1/2 -translate-x-1/2 z-20 w-[52px] h-[52px] rounded-full bg-violet-600 hover:bg-violet-700 active:scale-95 text-white flex items-center justify-center shadow-[0_6px_18px_rgba(109,40,217,0.34)] dark:shadow-[0_6px_22px_rgba(124,58,237,0.45)] ring-1 ring-violet-500/30 transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#0B0C0F] cursor-pointer"
-          >
-            <Plus className="w-6 h-6 stroke-[2.25]" />
-          </button>
-
-          {/* 3-piece Seamless Curved Bar Surface with organic drop shadow */}
+        <div className="relative max-w-md mx-auto h-[68px] pointer-events-auto">
+          {/* Curved notched bar backdrop (3-piece seamless SVG + rounded wings) */}
           <div
             aria-hidden="true"
-            className="absolute inset-0 flex items-stretch drop-shadow-[0_8px_24px_rgba(15,23,42,0.08)] dark:drop-shadow-[0_10px_28px_rgba(0,0,0,0.5)]"
+            className="absolute inset-0 flex items-stretch drop-shadow-[0_10px_28px_rgba(15,23,42,0.12)] dark:drop-shadow-[0_14px_32px_rgba(0,0,0,0.65)]"
           >
-            {/* Left Rounded Wing */}
-            <div className="flex-1 h-full rounded-l-2xl bg-white dark:bg-[#12141A] border-y border-l border-neutral-200/90 dark:border-[#23262F]" />
-
-            {/* Precision Sculpted Concave Center Valley (96x62) */}
+            <div className="flex-1 h-full rounded-l-[22px] bg-white dark:bg-[#13151E] border border-r-0 border-neutral-200/95 dark:border-[#252938]" />
             <svg
-              width="96"
-              height="62"
-              viewBox="0 0 96 62"
+              width="104"
+              height="68"
+              viewBox="0 0 104 68"
               fill="none"
-              className="w-[96px] h-[62px] shrink-0 -mx-[0.5px] overflow-visible"
+              xmlns="http://www.w3.org/2000/svg"
+              className="w-[104px] h-[68px] shrink-0 overflow-visible"
+              shapeRendering="geometricPrecision"
             >
-              {/* Main surface fill */}
               <path
-                d="M -1 0.5 L 6 0.5 C 18 0.5, 20 34, 48 34 C 76 34, 78 0.5, 90 0.5 L 97 0.5 L 97 61.5 L -1 61.5 Z"
-                className="fill-white dark:fill-[#12141A]"
+                d="M -1 0.5 L 6 0.5 C 15 0.5 19.3 10 22.09 15.95 A 33 33 0 0 0 81.91 15.95 C 84.7 10 89 0.5 98 0.5 L 105 0.5 L 105 67.5 L -1 67.5 Z"
+                className="fill-white dark:fill-[#13151E]"
               />
-              {/* Top concave hairline border */}
               <path
-                d="M 0 0.5 L 6 0.5 C 18 0.5, 20 34, 48 34 C 76 34, 78 0.5, 90 0.5 L 96 0.5"
+                d="M 0 0.5 L 6 0.5 C 15 0.5 19.3 10 22.09 15.95 A 33 33 0 0 0 81.91 15.95 C 84.7 10 89 0.5 98 0.5 L 104 0.5"
                 strokeWidth="1"
-                className="stroke-neutral-200/90 dark:stroke-[#23262F]"
+                className="stroke-neutral-200/95 dark:stroke-[#252938]"
               />
-              {/* Bottom hairline border */}
-              <line
-                x1="0"
-                y1="61.5"
-                x2="96"
-                y2="61.5"
+              <path
+                d="M 0 67.5 L 104 67.5"
                 strokeWidth="1"
-                className="stroke-neutral-200/90 dark:stroke-[#23262F]"
+                className="stroke-neutral-200/95 dark:stroke-[#252938]"
               />
             </svg>
-
-            {/* Right Rounded Wing */}
-            <div className="flex-1 h-full rounded-r-2xl bg-white dark:bg-[#12141A] border-y border-r border-neutral-200/90 dark:border-[#23262F]" />
+            <div className="flex-1 h-full rounded-r-[22px] bg-white dark:bg-[#13151E] border border-l-0 border-neutral-200/95 dark:border-[#252938]" />
           </div>
 
-          {/* Interactive Tab Layer: 2 Left + Center Add Caption + 2 Right */}
-          <div className="relative z-10 flex items-center h-full">
-            <div className="flex-1 grid grid-cols-2 h-full pl-1">
-              {MOBILE_LEFT_TABS.map(({ id, mobileLabel, icon: Icon }) => {
-                const active = activeNav === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => handleNavigate(id)}
-                    className={`flex flex-col items-center justify-center gap-1 min-h-[44px] transition-colors cursor-pointer ${
-                      active
-                        ? 'text-violet-600 dark:text-violet-400'
-                        : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'
-                    }`}
-                  >
-                    <Icon className="w-[19px] h-[19px]" />
-                    <span className="text-[10px] font-medium leading-none">{mobileLabel}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Center Cutout Label Slot */}
+          {/* 5-column interactive navigation row */}
+          <div className="relative z-10 grid grid-cols-5 items-end h-full px-1.5">
             <button
               type="button"
-              onClick={() => openAddResource(activeCategoryId)}
-              aria-label="Save a new resource"
-              className="w-[96px] shrink-0 h-full flex items-end justify-center pb-2.5 text-[10px] font-medium text-neutral-500 dark:text-neutral-400 cursor-pointer"
+              aria-current={activeNav === 'home' ? 'page' : undefined}
+              onClick={() => handleNavClick('home')}
+              className={`flex flex-col items-center justify-end gap-1.5 h-full pb-2.5 rounded-xl transition-colors cursor-pointer ${
+                activeNav === 'home'
+                  ? 'text-violet-600 dark:text-violet-400'
+                  : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'
+              }`}
             >
-              <span>Add</span>
+              <Home className="w-[21px] h-[21px] stroke-[1.9]" />
+              <span className="text-[11px] font-medium leading-none">Home</span>
             </button>
 
-            <div className="flex-1 grid grid-cols-2 h-full pr-1">
-              {MOBILE_RIGHT_TABS.map(({ id, mobileLabel, icon: Icon }) => {
-                const active = activeNav === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => handleNavigate(id)}
-                    className={`flex flex-col items-center justify-center gap-1 min-h-[44px] transition-colors cursor-pointer ${
-                      active
-                        ? 'text-violet-600 dark:text-violet-400'
-                        : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'
-                    }`}
-                  >
-                    <Icon className="w-[19px] h-[19px]" />
-                    <span className="text-[10px] font-medium leading-none">{mobileLabel}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <button
+              type="button"
+              aria-current={activeNav === 'resources' ? 'page' : undefined}
+              onClick={() => handleNavClick('resources')}
+              className={`flex flex-col items-center justify-end gap-1.5 h-full pb-2.5 rounded-xl transition-colors cursor-pointer ${
+                activeNav === 'resources'
+                  ? 'text-violet-600 dark:text-violet-400'
+                  : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'
+              }`}
+            >
+              <Bookmark className="w-[21px] h-[21px] stroke-[1.9]" />
+              <span className="text-[11px] font-medium leading-none">Library</span>
+            </button>
+
+            {/* Center floating circular Add FAB */}
+            <button
+              type="button"
+              onClick={() =>
+                handleOpenAddResource(activeNav === 'categories' ? activeCategoryId : null)
+              }
+              aria-label="Add resource"
+              className="group relative flex flex-col items-center justify-end h-full pb-2.5 cursor-pointer focus-visible:outline-none"
+            >
+              <span className="absolute -top-[25px] left-1/2 -translate-x-1/2 w-[54px] h-[54px] rounded-full bg-gradient-to-b from-[#9B30FF] to-[#7C22F5] group-hover:from-[#A645FF] group-hover:to-[#842BFF] group-active:scale-95 text-white shadow-[0_0_26px_rgba(147,51,234,0.58),0_8px_18px_-4px_rgba(124,58,237,0.6)] ring-1 ring-white/20 flex items-center justify-center transition-all duration-150 group-focus-visible:ring-2 group-focus-visible:ring-violet-400 group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-white dark:group-focus-visible:ring-offset-[#13151E]">
+                <Plus className="w-6 h-6 stroke-[2.25]" />
+              </span>
+              <span className="text-[11px] font-medium leading-none text-neutral-500 dark:text-neutral-400 group-hover:text-neutral-800 dark:group-hover:text-neutral-200 transition-colors">
+                Add
+              </span>
+            </button>
+
+            <button
+              type="button"
+              aria-current={activeNav === 'categories' ? 'page' : undefined}
+              onClick={() => handleNavClick('categories')}
+              className={`flex flex-col items-center justify-end gap-1.5 h-full pb-2.5 rounded-xl transition-colors cursor-pointer ${
+                activeNav === 'categories'
+                  ? 'text-violet-600 dark:text-violet-400'
+                  : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'
+              }`}
+            >
+              <Folder className="w-[21px] h-[21px] stroke-[1.9]" />
+              <span className="text-[11px] font-medium leading-none">Categories</span>
+            </button>
+
+            <button
+              type="button"
+              aria-current={activeNav === 'favourites' ? 'page' : undefined}
+              onClick={() => handleNavClick('favourites')}
+              className={`flex flex-col items-center justify-end gap-1.5 h-full pb-2.5 rounded-xl transition-colors cursor-pointer ${
+                activeNav === 'favourites'
+                  ? 'text-violet-600 dark:text-violet-400'
+                  : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'
+              }`}
+            >
+              <Star className="w-[21px] h-[21px] stroke-[1.9]" />
+              <span className="text-[11px] font-medium leading-none">Favourites</span>
+            </button>
           </div>
         </div>
       </nav>
 
-      {/* Save / Edit Resource Modal */}
+      {/* Modals */}
       <ResourceFormModal
-        open={formModalOpen}
-        onClose={() => {
-          setFormModalOpen(false);
-          setEditingResource(null);
-        }}
+        open={formOpen}
+        onClose={closeActiveOverlay}
         categories={categories}
-        aiConfigured={Boolean(aiSettings?.configured)}
+        aiConfigured={aiConfigured}
         editingResource={editingResource}
         initialCategoryId={presetCategoryId}
-        onSaved={(saved, isNew) => void handleResourceSaved(saved, isNew)}
+        onSaved={handleResourceSaved}
         onAttachmentsChanged={handleAttachmentsChanged}
-        onCategoryCreated={(cat) => setCategories((prev) => [...prev, cat].sort((a, b) => a.name.localeCompare(b.name)))}
-        onOpenExisting={(id) => {
-          const found = resources.find((r) => r.id === id);
-          if (found) setSelectedResource(found);
-        }}
-        onOpenAISettings={() => handleNavigate('settings')}
+        onCategoryCreated={(cat) => setCategories((prev) => [...prev, cat])}
+        onOpenExisting={(id) => void handleOpenResourceById(id)}
+        onOpenAISettings={() => navigateTo({ nav: 'settings' })}
       />
 
-      {/* Resource Detail Modal */}
       <ResourceDetailModal
-        resource={selectedResource}
-        onClose={() => setSelectedResource(null)}
-        onEdit={(res) => {
-          setEditingResource(res);
-          setFormModalOpen(true);
-        }}
+        resource={detailResource}
+        onClose={closeActiveOverlay}
+        onEdit={handleOpenEditResource}
         onDelete={handleDeleteResource}
         onToggleFavourite={handleToggleFavourite}
         onAttachmentsChanged={handleAttachmentsChanged}
         onToast={pushToast}
       />
 
-      {/* Toast Feedback */}
       <ToastStack
         toasts={toasts}
         onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
@@ -843,10 +1105,12 @@ const WorkspaceShell: React.FC = () => {
   );
 };
 
-export default function App() {
+export function App() {
   return (
     <AuthProvider>
-      <WorkspaceShell />
+      <AppContent />
     </AuthProvider>
   );
 }
+
+export default App;

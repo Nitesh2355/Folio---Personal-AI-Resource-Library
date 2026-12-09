@@ -156,17 +156,17 @@ export const EmailVerificationScreen: React.FC<{ onBackToApp: () => void }> = ({
   const copy = REASON_COPY[reason] || REASON_COPY.invalid;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAFAFB] dark:bg-[#0B0C0F] text-neutral-900 dark:text-neutral-100">
-      <header className="flex items-center justify-between px-6 py-4 max-w-6xl w-full mx-auto">
+    <div className="min-h-screen flex flex-col bg-transparent text-neutral-900 dark:text-neutral-100">
+      <header className="flex items-center justify-between px-5 sm:px-6 py-4 max-w-5xl w-full mx-auto">
         <div className="flex items-center gap-2.5">
-          <BrandMark size={26} />
-          <span className="font-display font-semibold text-base tracking-tight">Folio</span>
+          <BrandMark size={28} />
+          <span className="font-display font-bold text-base tracking-tight">Folio</span>
         </div>
         <button
           type="button"
           onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
           aria-label="Toggle color theme"
-          className="h-9 w-9 flex items-center justify-center rounded-lg border border-neutral-200 dark:border-[#23262F] bg-white dark:bg-[#12141A] text-neutral-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-[#1A1D26] transition-colors cursor-pointer"
+          className="h-9 w-9 flex items-center justify-center rounded-xl border border-neutral-200/90 dark:border-[#242836] bg-white dark:bg-[#12141B] text-neutral-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-[#1A1E2A] shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors cursor-pointer"
         >
           {resolvedTheme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
         </button>
@@ -174,13 +174,13 @@ export const EmailVerificationScreen: React.FC<{ onBackToApp: () => void }> = ({
 
       <main className="flex-1 flex items-center justify-center px-4 py-10">
         <div className="w-full max-w-[420px]">
-          <div className="bg-white dark:bg-[#12141A] border border-neutral-200 dark:border-[#23262F] rounded-xl p-6 space-y-5">
+          <div className="bg-white dark:bg-[#12141B] border border-neutral-200/90 dark:border-[#222633] rounded-2xl p-6 shadow-[0_12px_36px_-16px_rgba(15,23,42,0.12)] dark:shadow-[0_16px_40px_-16px_rgba(0,0,0,0.55)] space-y-5">
             {status === 'verifying' && (
               <div className="py-6 text-center space-y-3">
-                <div className="w-10 h-10 rounded-full bg-violet-50 dark:bg-violet-950/40 text-violet-600 dark:text-violet-400 flex items-center justify-center mx-auto">
+                <div className="w-11 h-11 rounded-2xl bg-violet-50 dark:bg-violet-500/12 text-violet-600 dark:text-violet-400 flex items-center justify-center mx-auto">
                   <Loader2 className="w-5 h-5 animate-spin" />
                 </div>
-                <h1 className="text-lg font-semibold tracking-tight">Verifying your email…</h1>
+                <h1 className="text-lg font-bold tracking-tight">Verifying your email…</h1>
                 <p className="text-sm text-neutral-500 dark:text-neutral-400">
                   Confirming your account and signing you into Folio.
                 </p>

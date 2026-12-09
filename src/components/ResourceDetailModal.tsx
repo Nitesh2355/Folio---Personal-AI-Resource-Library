@@ -157,14 +157,14 @@ export const ResourceDetailModal: React.FC<ResourceDetailModalProps> = ({
               href={safeHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 h-9 px-3.5 rounded-lg text-xs font-medium bg-violet-600 text-white hover:bg-violet-700 transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 h-8.5 px-3.5 rounded-lg text-xs font-medium bg-violet-600 text-white hover:bg-violet-700 shadow-[0_1px_2px_rgba(109,40,217,0.28)] transition-colors"
             >
               <span>Open link</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
             </a>
 
             <Button variant="secondary" size="sm" onClick={() => void handleCopy()}>
-              {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+              {copied ? <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copied ? 'Copied' : 'Copy URL'}</span>
             </Button>
 
@@ -185,7 +185,6 @@ export const ResourceDetailModal: React.FC<ResourceDetailModalProps> = ({
               variant="secondary"
               size="sm"
               onClick={() => {
-                onClose();
                 onEdit({ ...resource, attachments, attachmentCount: attachments.length });
               }}
             >
@@ -201,7 +200,7 @@ export const ResourceDetailModal: React.FC<ResourceDetailModalProps> = ({
               href={safeHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="block font-mono text-xs text-violet-700 dark:text-violet-400 hover:underline break-all"
+              className="block font-mono text-xs text-violet-700 dark:text-violet-400 hover:underline break-all leading-relaxed"
             >
               {resource.url}
             </a>
@@ -218,13 +217,13 @@ export const ResourceDetailModal: React.FC<ResourceDetailModalProps> = ({
           </div>
 
           {/* Metadata Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-neutral-200/70 dark:border-[#23262F]">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-neutral-200/75 dark:border-[#222633]">
             <div>
               <h3 className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1">
                 Type
               </h3>
               <div className="flex items-center gap-2 text-sm text-neutral-800 dark:text-neutral-200">
-                <ResourceTypeIcon type={resource.resourceType} className="w-4 h-4 text-neutral-500" />
+                <ResourceTypeIcon type={resource.resourceType} className="w-4 h-4 text-neutral-500 dark:text-neutral-400" />
                 <span>{getResourceTypeLabel(resource.resourceType)}</span>
               </div>
             </div>
@@ -253,8 +252,8 @@ export const ResourceDetailModal: React.FC<ResourceDetailModalProps> = ({
           </div>
 
           {/* Attachments */}
-          <div className="pt-3 border-t border-neutral-200/70 dark:border-[#23262F]">
-            <div className="flex items-center justify-between gap-2 mb-2">
+          <div className="pt-4 border-t border-neutral-200/75 dark:border-[#222633]">
+            <div className="flex items-center justify-between gap-2 mb-2.5">
               <h3 className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-500 dark:text-neutral-400">
                 <Paperclip className="w-3.5 h-3.5" />
                 <span>Attachments</span>
@@ -267,7 +266,6 @@ export const ResourceDetailModal: React.FC<ResourceDetailModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  onClose();
                   onEdit({ ...resource, attachments, attachmentCount: attachments.length });
                 }}
                 className="text-xs font-medium text-violet-600 dark:text-violet-400 hover:underline cursor-pointer"
@@ -281,7 +279,7 @@ export const ResourceDetailModal: React.FC<ResourceDetailModalProps> = ({
                 No PDFs or images attached to this resource.
               </p>
             ) : (
-              <div className="rounded-lg border border-neutral-200 dark:border-[#23262F] divide-y divide-neutral-200/70 dark:divide-[#23262F] bg-neutral-50/50 dark:bg-[#151821] overflow-hidden">
+              <div className="rounded-xl border border-neutral-200/85 dark:border-[#222633] divide-y divide-neutral-200/70 dark:divide-[#1F2330] bg-neutral-50/60 dark:bg-[#151822] overflow-hidden">
                 {attachments.map((att) => {
                   const isPdf = isPdfAttachment(att.fileType);
                   const isDownloading = downloadingId === att.id;
@@ -291,14 +289,14 @@ export const ResourceDetailModal: React.FC<ResourceDetailModalProps> = ({
                   return (
                     <div
                       key={att.id}
-                      className="flex items-center justify-between gap-2.5 px-3 py-2.5 hover:bg-white dark:hover:bg-[#191D28] transition-colors"
+                      className="flex items-center justify-between gap-2.5 px-3.5 py-2.5 hover:bg-white dark:hover:bg-[#1A1E2B] transition-colors"
                     >
                       <button
                         type="button"
                         onClick={() => setPreviewAttachment(att)}
                         className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer group"
                       >
-                        <div className="w-8 h-8 rounded-md flex items-center justify-center shrink-0 bg-white dark:bg-[#1E2230] border border-neutral-200/80 dark:border-[#292E3E] text-neutral-500 dark:text-neutral-400 group-hover:text-violet-600 dark:group-hover:text-violet-400 transition-colors">
+                        <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-white dark:bg-[#1E2230] border border-neutral-200/80 dark:border-[#292E3E] text-neutral-500 dark:text-neutral-400 group-hover:text-violet-600 dark:group-hover:text-violet-400 transition-colors">
                           {isPdf ? (
                             <FileText className="w-4 h-4" />
                           ) : (
@@ -342,7 +340,7 @@ export const ResourceDetailModal: React.FC<ResourceDetailModalProps> = ({
                             onClick={() => setPreviewAttachment(att)}
                             aria-label={`Preview ${att.fileName}`}
                             title="Preview"
-                            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-md text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:text-neutral-100 dark:hover:bg-[#222634] transition-colors cursor-pointer"
+                            className="h-9 w-9 sm:h-8 sm:w-8 flex items-center justify-center rounded-lg text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:text-neutral-100 dark:hover:bg-[#222634] transition-colors cursor-pointer"
                           >
                             <Eye className="w-3.5 h-3.5" />
                           </button>
@@ -352,7 +350,7 @@ export const ResourceDetailModal: React.FC<ResourceDetailModalProps> = ({
                             onClick={() => void handleDownloadAttachment(att)}
                             aria-label={`Download ${att.fileName}`}
                             title="Download"
-                            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-md text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:text-neutral-100 dark:hover:bg-[#222634] transition-colors cursor-pointer disabled:opacity-50"
+                            className="h-9 w-9 sm:h-8 sm:w-8 flex items-center justify-center rounded-lg text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:text-neutral-100 dark:hover:bg-[#222634] transition-colors cursor-pointer disabled:opacity-50"
                           >
                             {isDownloading ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -365,7 +363,7 @@ export const ResourceDetailModal: React.FC<ResourceDetailModalProps> = ({
                             onClick={() => setConfirmDeleteAttId(att.id)}
                             aria-label={`Delete ${att.fileName}`}
                             title="Delete"
-                            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-md text-neutral-400 hover:text-red-600 hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
+                            className="h-9 w-9 sm:h-8 sm:w-8 flex items-center justify-center rounded-lg text-neutral-400 hover:text-red-600 hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -380,30 +378,30 @@ export const ResourceDetailModal: React.FC<ResourceDetailModalProps> = ({
 
           {/* Personal Notes */}
           {resource.personalNotes && (
-            <div className="pt-3 border-t border-neutral-200/70 dark:border-[#23262F]">
+            <div className="pt-4 border-t border-neutral-200/75 dark:border-[#222633]">
               <h3 className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5">
                 Personal notes
               </h3>
-              <div className="text-sm text-neutral-800 dark:text-neutral-200 bg-neutral-50 dark:bg-[#171921] border border-neutral-200/70 dark:border-[#23262F] rounded-lg p-3.5 whitespace-pre-wrap leading-relaxed">
+              <div className="text-sm text-neutral-800 dark:text-neutral-200 bg-neutral-50/80 dark:bg-[#151822] border border-neutral-200/75 dark:border-[#222633] rounded-xl p-3.5 whitespace-pre-wrap leading-relaxed">
                 {resource.personalNotes}
               </div>
             </div>
           )}
 
           {/* Delete Confirmation Footer */}
-          <div className="pt-4 border-t border-neutral-200/80 dark:border-[#23262F] flex items-center justify-between gap-3">
+          <div className="pt-4 border-t border-neutral-200/80 dark:border-[#222633] flex flex-wrap items-center justify-between gap-3">
             {!confirmDelete ? (
               <button
                 type="button"
                 onClick={() => setConfirmDelete(true)}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-red-600 dark:text-red-400 hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-red-600 dark:text-red-400 hover:underline cursor-pointer py-1"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Delete resource</span>
               </button>
             ) : (
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-red-700 dark:text-red-300">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-medium text-red-700 dark:text-red-300">
                   {attachments.length > 0
                     ? 'Delete resource & files?'
                     : 'Delete permanently?'}

@@ -1,45 +1,34 @@
 import React, { useState } from 'react';
 import { ChevronRight, Folder, Pencil, Plus, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
-import type { CategoryDTO, ResourceDTO } from '../shared/types';
+import type { CategoryDTO } from '../shared/types';
 import { Button, Input, Modal, Textarea } from './ui/Primitives';
-import { ResourceListView } from './ResourceListView';
 
 interface CategoriesViewProps {
   categories: CategoryDTO[];
-  resources: ResourceDTO[];
-  loading: boolean;
-  activeCategoryId: number | null;
-  onSelectCategory: (categoryId: number | null) => void;
-  onCategoriesChanged: () => Promise<void>;
-  onAddResource: (presetCategoryId?: number | null) => void;
-  onSelectResource: (resource: ResourceDTO) => void;
-  onToggleFavourite: (resource: ResourceDTO) => void;
+  onSelectCategory: (categoryId: number) => void;
+  onCategoriesChanged: (next: CategoryDTO[]) => void;
   onToast: (message: string, tone?: 'default' | 'error') => void;
 }
 
 export const CategoriesView: React.FC<CategoriesViewProps> = ({
   categories,
-  resources,
-  loading,
-  activeCategoryId,
   onSelectCategory,
   onCategoriesChanged,
-  onAddResource,
-  onSelectResource,
-  onToggleFavourite,
   onToast,
 }) => {
   const [modalOpen, setModalOpen] = useState(false);
-  const [editingCat, setEditingCat] = useState<CategoryDTO | null>(null);
+  const [editing, setEditing] = useState<CategoryDTO | null>(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
   const openCreate = () => {
-    setEditingCat(null);
+    setEditing(null);
     setName('');
     setDescription('');
     setError(null);
@@ -47,7 +36,7 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
   };
 
   const openEdit = (cat: CategoryDTO) => {
-    setEditingCat(cat);
+    setEditing(cat);
     setName(cat.name);
     setDescription(cat.description || '');
     setError(null);
@@ -56,199 +45,214 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
     if (!name.trim()) {
       setError('Category name is required.');
       return;
     }
     setSaving(true);
+    setError(null);
     try {
-      if (editingCat) {
-        await api.updateCategory(editingCat.id, {
+      if (editing) {
+        const updated = await api.updateCategory(editing.id, {
           name: name.trim(),
-          description: description.trim() || null,
+          description: description.trim(),
         });
+        onCategoriesChanged(categories.map((c) => (c.id === updated.id ? updated : c)));
         onToast('Category updated');
       } else {
-        await api.createCategory({
+        const created = await api.createCategory({
           name: name.trim(),
-          description: description.trim() || null,
+          description: description.trim(),
         });
+        onCategoriesChanged([...categories, created]);
         onToast('Category created');
       }
-      await onCategoriesChanged();
       setModalOpen(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save category.');
+      setError(err instanceof Error ? err.message : 'Could not save category.');
     } finally {
       setSaving(false);
     }
   };
 
   const handleDelete = async (cat: CategoryDTO) => {
+    setDeletingId(cat.id);
     try {
       await api.deleteCategory(cat.id);
-      setDeletingId(null);
-      await onCategoriesChanged();
-      onToast(`Removed category “${cat.name}”`);
+      onCategoriesChanged(categories.filter((c) => c.id !== cat.id));
+      setConfirmDeleteId(null);
+      onToast(`Deleted "${cat.name}"`);
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to delete category.', 'error');
+      onToast(err instanceof Error ? err.message : 'Could not delete category.', 'error');
+    } finally {
+      setDeletingId(null);
     }
   };
 
-  // Drill-down view into a single category
-  if (activeCategoryId !== null) {
-    const activeCat = categories.find((c) => c.id === activeCategoryId);
-    if (activeCat) {
-      return (
-        <ResourceListView
-          title={activeCat.name}
-          subtitle={activeCat.description || undefined}
-          resources={resources}
-          categories={categories}
-          loading={loading}
-          lockedCategoryId={activeCat.id}
-          onBack={() => onSelectCategory(null)}
-          onAddResource={onAddResource}
-          onSelectResource={onSelectResource}
-          onToggleFavourite={onToggleFavourite}
-        />
-      );
-    }
-  }
-
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-[-0.035em] text-neutral-950 dark:text-white">
-            Categories
-          </h1>
-          <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
-            Organize your library into custom collections. Resources can belong to multiple categories.
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex items-baseline gap-2.5">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-50">
+              Categories
+            </h1>
+            <span className="font-mono text-xs tabular-nums font-medium text-neutral-400 dark:text-neutral-500">
+              {categories.length}
+            </span>
+          </div>
+          <p className="mt-1 text-xs sm:text-sm text-neutral-500 dark:text-neutral-400">
+            Organize your resources into clear collections. Deleting a category keeps its saved links intact.
           </p>
         </div>
 
-        <Button variant="primary" size="sm" onClick={openCreate}>
+        <Button variant="primary" onClick={openCreate} className="w-full sm:w-auto shrink-0">
           <Plus className="w-4 h-4" />
           <span>New category</span>
         </Button>
       </div>
 
-      {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {[1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              className="h-24 rounded-xl border border-neutral-200 dark:border-[#23262F] bg-white dark:bg-[#12141A] animate-pulse"
-            />
-          ))}
-        </div>
-      ) : categories.length === 0 ? (
-        <div className="rounded-xl border border-neutral-200 dark:border-[#23262F] bg-white dark:bg-[#12141A] px-6 py-12 text-center">
-          <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
+      {/* Category Grid */}
+      {categories.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-neutral-300/90 dark:border-[#282D3B] bg-white/80 dark:bg-[#12141B]/80 p-8 sm:p-12 text-center">
+          <div className="w-11 h-11 rounded-xl bg-violet-50 dark:bg-violet-500/12 text-violet-600 dark:text-violet-400 flex items-center justify-center mx-auto mb-4">
+            <Folder className="w-5 h-5" />
+          </div>
+          <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
             No categories yet
           </p>
-          <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
-            Create categories to keep your saved links structured.
+          <p className="mt-1.5 text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 max-w-sm mx-auto leading-relaxed">
+            Create custom categories to group your AI tools, repos, prompts, and tutorials.
           </p>
-          <div className="mt-4">
-            <Button variant="primary" size="sm" onClick={openCreate}>
+          <div className="mt-5">
+            <Button variant="primary" onClick={openCreate}>
               <Plus className="w-4 h-4" />
               <span>Create category</span>
             </Button>
           </div>
         </div>
       ) : (
-        <div className="rounded-2xl border border-neutral-200/80 dark:border-[#292d3a] bg-white/90 dark:bg-[#12151d] divide-y divide-neutral-100 dark:divide-[#242837] overflow-hidden shadow-[0_8px_28px_rgba(15,23,42,.035)]">
-          {categories.map((cat) => (
-            <div
-              key={cat.id}
-              className="group flex items-center justify-between gap-4 px-4 py-4 hover:bg-violet-50/55 dark:hover:bg-violet-500/[0.045] transition-all"
-            >
-              <button
-                type="button"
-                onClick={() => onSelectCategory(cat.id)}
-                className="flex items-start gap-3 min-w-0 flex-1 text-left cursor-pointer"
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {categories.map((cat) => {
+            const isConfirming = confirmDeleteId === cat.id;
+            return (
+              <div
+                key={cat.id}
+                className="group flex flex-col justify-between p-4 sm:p-5 rounded-2xl border border-neutral-200/85 dark:border-[#222633] bg-white dark:bg-[#12141B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-violet-300/90 hover:shadow-[0_8px_24px_-10px_rgba(109,40,217,0.12)] dark:hover:border-violet-500/35 dark:hover:bg-[#151822] transition-all"
               >
-                <div className="mt-0.5 w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-gradient-to-br from-violet-100 to-indigo-50 text-violet-700 ring-1 ring-violet-200/70 dark:from-violet-500/15 dark:to-indigo-500/10 dark:text-violet-300 dark:ring-violet-400/15">
-                  <Folder className="w-4 h-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-neutral-900 dark:text-neutral-100 truncate group-hover:text-violet-700 dark:group-hover:text-violet-300 transition-colors">
-                      {cat.name}
-                    </span>
-                    <span className="font-mono text-xs tabular-nums text-neutral-400 dark:text-neutral-500">
-                      {cat.resourceCount}
-                    </span>
-                  </div>
-                  {cat.description && (
-                    <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400 line-clamp-1">
-                      {cat.description}
-                    </p>
+                <div className="flex items-start justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => onSelectCategory(cat.id)}
+                    className="flex items-start gap-3 min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/35 rounded-lg"
+                  >
+                    <div className="w-9 h-9 rounded-xl bg-neutral-100/90 text-neutral-500 group-hover:bg-violet-50 group-hover:text-violet-600 dark:bg-[#181C26] dark:text-neutral-400 dark:group-hover:bg-violet-500/15 dark:group-hover:text-violet-300 flex items-center justify-center shrink-0 transition-colors">
+                      <Folder className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0 pt-0.5">
+                      <div className="text-[14.5px] font-semibold text-neutral-900 dark:text-neutral-100 group-hover:text-violet-700 dark:group-hover:text-violet-300 truncate transition-colors">
+                        {cat.name}
+                      </div>
+                      <p className="text-xs text-neutral-500 dark:text-neutral-400 line-clamp-2 mt-0.5 leading-relaxed">
+                        {cat.description || 'No description added.'}
+                      </p>
+                    </div>
+                  </button>
+
+                  {!isConfirming && (
+                    <div className="flex items-center gap-0.5 shrink-0 -mr-1.5 -mt-1">
+                      <button
+                        type="button"
+                        onClick={() => openEdit(cat)}
+                        aria-label={`Edit ${cat.name}`}
+                        className="h-9 w-9 sm:h-8 sm:w-8 flex items-center justify-center rounded-lg text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100 dark:hover:text-neutral-100 dark:hover:bg-[#1E2230] transition-colors cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(cat.id)}
+                        aria-label={`Delete ${cat.name}`}
+                        className="h-9 w-9 sm:h-8 sm:w-8 flex items-center justify-center rounded-lg text-neutral-400 hover:text-red-600 hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   )}
                 </div>
-              </button>
 
-              <div className="flex items-center gap-1 shrink-0">
-                {deletingId === cat.id ? (
-                  <div className="flex items-center gap-1.5">
-                    <Button variant="danger" size="sm" onClick={() => void handleDelete(cat)}>
-                      Delete
-                    </Button>
-                    <Button variant="ghost" size="sm" onClick={() => setDeletingId(null)}>
-                      Cancel
-                    </Button>
-                  </div>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => openEdit(cat)}
-                      aria-label={`Rename ${cat.name}`}
-                      className="h-8 w-8 flex items-center justify-center rounded-lg text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100 dark:hover:text-neutral-100 dark:hover:bg-[#1F2330] transition-colors cursor-pointer"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeletingId(cat.id)}
-                      aria-label={`Delete ${cat.name}`}
-                      className="h-8 w-8 flex items-center justify-center rounded-lg text-neutral-400 hover:text-red-600 hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                <div className="mt-4 pt-3 border-t border-neutral-100 dark:border-[#1E222E] flex items-center justify-between gap-2">
+                  {isConfirming ? (
+                    <div className="w-full flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-red-700 dark:text-red-300">
+                        Delete category?
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          disabled={deletingId === cat.id}
+                          onClick={() => void handleDelete(cat)}
+                        >
+                          {deletingId === cat.id ? 'Deleting…' : 'Delete'}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setConfirmDeleteId(null)}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
                     <button
                       type="button"
                       onClick={() => onSelectCategory(cat.id)}
-                      aria-label={`Open ${cat.name}`}
-                      className="h-8 w-8 flex items-center justify-center rounded-lg text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 cursor-pointer"
+                      className="w-full flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400 hover:text-violet-600 dark:hover:text-violet-400 transition-colors cursor-pointer"
                     >
-                      <ChevronRight className="w-4 h-4" />
+                      <span className="font-mono tabular-nums">
+                        {cat.resourceCount}{' '}
+                        {cat.resourceCount === 1 ? 'resource' : 'resources'}
+                      </span>
+                      <span className="inline-flex items-center gap-0.5 font-medium">
+                        <span>Open</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </span>
                     </button>
-                  </>
-                )}
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
+      {/* Create / Edit Category Modal */}
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editingCat ? 'Edit category' : 'New category'}
+        title={editing ? 'Edit category' : 'New category'}
+        subtitle={
+          editing
+            ? 'Rename or update the description for this category.'
+            : 'Create a collection to organize related resources.'
+        }
         maxWidth="max-w-md"
       >
         <form onSubmit={handleSave} className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
+            <label
+              htmlFor="category-name-input"
+              className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5"
+            >
               Name <span className="text-red-500">*</span>
             </label>
             <Input
+              id="category-name-input"
               type="text"
-              placeholder="e.g. Prompt Engineering"
+              placeholder="e.g. AI Video Tools"
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={60}
@@ -258,30 +262,37 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
+            <label
+              htmlFor="category-desc-input"
+              className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5"
+            >
               Description <span className="text-neutral-400 font-normal">(optional)</span>
             </label>
             <Textarea
+              id="category-desc-input"
               rows={2}
-              placeholder="What types of resources belong here?"
+              placeholder="Short note about what belongs here"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              maxLength={240}
+              maxLength={200}
             />
           </div>
 
           {error && (
-            <div className="text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/60 rounded-lg px-3 py-2">
+            <div
+              role="alert"
+              className="text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/60 rounded-xl px-3.5 py-2.5"
+            >
               {error}
             </div>
           )}
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-neutral-200/80 dark:border-[#222633]">
             <Button variant="ghost" onClick={() => setModalOpen(false)}>
               Cancel
             </Button>
             <Button type="submit" variant="primary" disabled={saving}>
-              {saving ? 'Saving…' : editingCat ? 'Save changes' : 'Create category'}
+              {saving ? 'Saving…' : editing ? 'Save changes' : 'Create category'}
             </Button>
           </div>
         </form>

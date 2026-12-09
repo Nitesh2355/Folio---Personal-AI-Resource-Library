@@ -15,6 +15,7 @@ import {
   validateSafeNextPath,
 } from './supabase.ts';
 import { logSafeAuthDiagnostic } from '../shared/authDiagnosticsLog.ts';
+import { decryptApiKey, encryptApiKey } from './crypto.ts';
 
 const VALID_OTP_TYPES = new Set<EmailOtpType>([
   'signup',
@@ -27,6 +28,7 @@ const VALID_OTP_TYPES = new Set<EmailOtpType>([
 
 const HEX_64_REGEX = /^[a-f0-9]{64}$/;
 const FLOW_COOKIE = 'folio_oauth_flow';
+const FLOW_STATE_COOKIE = 'folio_oauth_flow_v2';
 
 export type OAuthIntent = 'signin' | 'signup' | 'link';
 
@@ -122,13 +124,68 @@ function readCookie(req: Request, name: string): string {
   return cookies.find((c) => c.name === name)?.value ?? '';
 }
 
+interface EncryptedFlowCookiePayload {
+  f: string;
+  v: string;
+  i: OAuthIntent;
+  h: string;
+  n: string;
+  e: number;
+}
+
+function encodeEncryptedFlowCookie(payload: EncryptedFlowCookiePayload): string {
+  return encryptApiKey(JSON.stringify(payload));
+}
+
+function decodeEncryptedFlowCookie(raw: string): (OAuthFlowState & { flowId: string }) | null {
+  if (!raw) return null;
+  const decrypted = decryptApiKey(raw);
+  if (!decrypted) return null;
+  try {
+    const parsed = JSON.parse(decrypted) as Partial<EncryptedFlowCookiePayload>;
+    if (
+      typeof parsed.f !== 'string' ||
+      !HEX_64_REGEX.test(parsed.f) ||
+      typeof parsed.v !== 'string' ||
+      parsed.v.length < 32 ||
+      typeof parsed.e !== 'number' ||
+      parsed.e <= Date.now()
+    ) {
+      return null;
+    }
+    const intent: OAuthIntent =
+      parsed.i === 'signup' ? 'signup' : parsed.i === 'link' ? 'link' : 'signin';
+    const handshakeId = typeof parsed.h === 'string' && HEX_64_REGEX.test(parsed.h) ? parsed.h : '';
+    const safeNext = validateSafeNextPath(parsed.n);
+    return {
+      flowId: parsed.f,
+      intent,
+      handshakeId,
+      safeNext,
+      codeVerifier: parsed.v,
+      pkceCookies: [],
+      expiresAt: parsed.e,
+    };
+  } catch {
+    return null;
+  }
+}
+
 function clearFlowCookie(req: Request, res: Response): void {
+  const isHttps = isHttpsRequest(req);
   appendSetCookieHeaders(res, [
     serializeCookieHeader(FLOW_COOKIE, '', {
       path: '/auth/callback',
       httpOnly: true,
       sameSite: 'lax',
-      secure: isHttpsRequest(req),
+      secure: isHttps,
+      maxAge: 0,
+    }),
+    serializeCookieHeader(FLOW_STATE_COOKIE, '', {
+      path: '/auth/callback',
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: isHttps,
       maxAge: 0,
     }),
   ]);
@@ -396,14 +453,19 @@ function renderPopupCompletionPage(handshakeId: string, succeeded: boolean): str
     <script>
       (function () {
         var handshakeId = ${JSON.stringify(handshakeId)};
+        var payload = { type: 'FOLIO_OAUTH_HANDSHAKE', handshakeId: handshakeId };
         if (window.opener && window.opener !== window) {
           try {
-            window.opener.postMessage(
-              { type: 'FOLIO_OAUTH_HANDSHAKE', handshakeId: handshakeId },
-              window.location.origin
-            );
+            window.opener.postMessage(payload, window.location.origin);
           } catch (e) {}
         }
+        try {
+          if (typeof BroadcastChannel !== 'undefined') {
+            var bc = new BroadcastChannel('folio_oauth_channel');
+            bc.postMessage(payload);
+            setTimeout(function () { try { bc.close(); } catch (e) {} }, 150);
+          }
+        } catch (e) {}
         setTimeout(function () {
           try { window.close(); } catch (e) {}
         }, 250);
@@ -543,6 +605,12 @@ const completeHashSchema = z.object({
 const linkGoogleRequestSchema = z.object({
   refreshToken: z.string().min(10).max(2048).optional(),
   handshakeId: z.string().regex(HEX_64_REGEX).optional(),
+});
+
+const googleAuthUrlRequestSchema = z.object({
+  intent: z.enum(['signin', 'signup']).optional().default('signin'),
+  handshakeId: z.string().regex(HEX_64_REGEX).optional().default(''),
+  next: z.string().max(256).optional(),
 });
 
 async function handleTokenHashVerification(
@@ -1100,7 +1168,96 @@ export function registerAuthRoutes(app: Express): void {
     }
   });
 
-  // ── 7. Server-Initiated Google OAuth (Cookie-Loss-Proof via ?flow=<id>) ────
+  // ── 7a. Direct External Google OAuth URL Generator (AI Studio Iframe Popups) ─
+  app.post('/api/auth/google/url', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    if (!verifyAllowedOrigin(req, res)) return;
+    if (!checkAuthRateLimit(req)) {
+      return res.status(429).json({
+        ok: false,
+        code: 'rate_limited',
+        error: 'Too many sign-in attempts. Please wait a few minutes before trying again.',
+      });
+    }
+
+    const env = getSupabaseEnv();
+    if (!env) {
+      return res.status(503).json({
+        ok: false,
+        code: 'not_configured',
+        error: 'Authentication service is not configured.',
+      });
+    }
+
+    const parsed = googleAuthUrlRequestSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return res.status(400).json({
+        ok: false,
+        code: 'validation_error',
+        error: 'Invalid Google sign-in request parameters.',
+      });
+    }
+
+    const intent: OAuthIntent = parsed.data.intent;
+    const handshakeId = parsed.data.handshakeId;
+    const safeNext = validateSafeNextPath(parsed.data.next);
+    const canonicalAppUrl = resolveCanonicalAppUrl(req);
+    const flowId = crypto.randomBytes(32).toString('hex');
+    const redirectTo = canonicalAppUrl ? `${canonicalAppUrl}/auth/callback?flow=${flowId}` : '';
+    if (!redirectTo || !isAllowedRedirectUrl(redirectTo, req)) {
+      return res.status(400).json({
+        ok: false,
+        code: 'redirect_mismatch',
+        error: 'Could not determine an allowed OAuth callback URL.',
+      });
+    }
+
+    const codeVerifier = crypto.randomBytes(48).toString('base64url');
+    const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
+    const expiresAt = Date.now() + 600_000;
+
+    const authUrl = new URL(`${env.url}/auth/v1/authorize`);
+    authUrl.searchParams.set('provider', 'google');
+    authUrl.searchParams.set('redirect_to', redirectTo);
+    authUrl.searchParams.set('code_challenge', codeChallenge);
+    authUrl.searchParams.set('code_challenge_method', 's256');
+    authUrl.searchParams.set('access_type', 'offline');
+    authUrl.searchParams.set('prompt', 'select_account');
+
+    pruneExpiredState();
+    oauthFlows.set(flowId, {
+      intent,
+      handshakeId,
+      safeNext,
+      codeVerifier,
+      pkceCookies: [],
+      expiresAt,
+    });
+
+    if (handshakeId) {
+      oauthHandshakes.set(handshakeId, {
+        status: 'pending',
+        intent,
+        expiresAt,
+      });
+    }
+
+    logSafeAuthDiagnostic({
+      method: 'google_oauth_start',
+      stage: 'issued_direct_provider_url',
+      intent,
+      hasSession: false,
+      callbackCompleted: false,
+      redirectDestination: `${authUrl.origin}/auth/v1/authorize`,
+    });
+
+    return res.json({
+      ok: true,
+      authUrl: authUrl.toString(),
+    });
+  });
+
+  // ── 7b. Server-Initiated Google OAuth (Top-Level Redirect + Stateless Cookie) ─
   app.get(['/auth/google', '/auth/google/'], async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
 
@@ -1136,16 +1293,23 @@ export function registerAuthRoutes(app: Express): void {
 
     const canonicalAppUrl = resolveCanonicalAppUrl(req);
     const flowId = crypto.randomBytes(32).toString('hex');
-    const redirectTo = canonicalAppUrl ? `${canonicalAppUrl}/auth/callback?flow=${flowId}` : '';
+    // For top-level navigations (e.g. Vercel standalone tabs), use a clean /auth/callback
+    // URL without query parameters so even strict non-wildcard Supabase Redirect URLs match,
+    // carrying PKCE + intent statelessly inside an AES-256-GCM encrypted HttpOnly cookie.
+    const redirectTo = canonicalAppUrl
+      ? handshakeId
+        ? `${canonicalAppUrl}/auth/callback?flow=${flowId}`
+        : `${canonicalAppUrl}/auth/callback`
+      : '';
     if (!redirectTo || !isAllowedRedirectUrl(redirectTo, req)) {
       return fail('Could not determine an allowed OAuth callback URL.');
     }
 
     try {
       // Generate a fresh RFC 7636 PKCE pair directly on the server bound to this single-use flowId.
-      // This avoids any cookie-jar mismatch or multi-flow cookie slot collision across browser hops.
       const codeVerifier = crypto.randomBytes(48).toString('base64url');
       const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
+      const expiresAt = Date.now() + 600_000;
 
       const authUrl = new URL(`${env.url}/auth/v1/authorize`);
       authUrl.searchParams.set('provider', 'google');
@@ -1162,23 +1326,40 @@ export function registerAuthRoutes(app: Express): void {
         safeNext,
         codeVerifier,
         pkceCookies: [],
-        expiresAt: Date.now() + 600_000,
+        expiresAt,
       });
 
       if (handshakeId) {
         oauthHandshakes.set(handshakeId, {
           status: 'pending',
           intent,
-          expiresAt: Date.now() + 600_000,
+          expiresAt,
         });
       }
 
+      const encryptedFlowToken = encodeEncryptedFlowCookie({
+        f: flowId,
+        v: codeVerifier,
+        i: intent,
+        h: handshakeId,
+        n: safeNext,
+        e: expiresAt,
+      });
+
+      const isHttps = isHttpsRequest(req);
       appendSetCookieHeaders(res, [
         serializeCookieHeader(FLOW_COOKIE, flowId, {
           path: '/auth/callback',
           httpOnly: true,
           sameSite: 'lax',
-          secure: isHttpsRequest(req),
+          secure: isHttps,
+          maxAge: 600,
+        }),
+        serializeCookieHeader(FLOW_STATE_COOKIE, encryptedFlowToken, {
+          path: '/auth/callback',
+          httpOnly: true,
+          sameSite: 'lax',
+          secure: isHttps,
           maxAge: 600,
         }),
       ]);
@@ -1254,12 +1435,18 @@ export function registerAuthRoutes(app: Express): void {
 
     const queryFlow = typeof req.query.flow === 'string' ? req.query.flow.trim() : '';
     const cookieFlow = readCookie(req, FLOW_COOKIE);
+    const encryptedCookieState = decodeEncryptedFlowCookie(readCookie(req, FLOW_STATE_COOKIE));
     const flowId = HEX_64_REGEX.test(queryFlow)
       ? queryFlow
       : HEX_64_REGEX.test(cookieFlow)
         ? cookieFlow
-        : '';
-    const flowState = flowId ? oauthFlows.get(flowId) : undefined;
+        : encryptedCookieState?.flowId || '';
+    const memoryFlowState = flowId ? oauthFlows.get(flowId) : undefined;
+    const flowState: OAuthFlowState | undefined =
+      memoryFlowState ??
+      (encryptedCookieState && (!flowId || encryptedCookieState.flowId === flowId)
+        ? encryptedCookieState
+        : undefined);
 
     const handshakeId = flowState?.handshakeId || '';
     const safeNext = validateSafeNextPath(req.query.next || flowState?.safeNext);

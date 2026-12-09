@@ -22,7 +22,7 @@ import {
   type AISettingsDTO,
   type ThemePreference,
 } from '../shared/types';
-import { Button, Input, PasswordInput } from './ui/Primitives';
+import { Button, Input, PasswordInput, Select } from './ui/Primitives';
 import { PWAInstallButton } from './PWAControls';
 
 interface SettingsViewProps {
@@ -257,18 +257,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const providerMeta = AI_PROVIDERS[provider];
 
   return (
-    <div className="space-y-8 max-w-2xl">
+    <div className="space-y-6 sm:space-y-7 max-w-2xl">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-50">
           Settings
         </h1>
-        <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
+        <p className="mt-1 text-xs sm:text-sm text-neutral-500 dark:text-neutral-400">
           Manage your account, AI provider credentials, appearance, and library data.
         </p>
       </div>
 
       {/* 1. Account */}
-      <section className="rounded-xl border border-neutral-200 dark:border-[#23262F] bg-white dark:bg-[#12141A] divide-y divide-neutral-200/70 dark:divide-[#23262F]">
+      <section className="rounded-2xl border border-neutral-200/85 dark:border-[#222633] bg-white dark:bg-[#12141B] shadow-[0_1px_2px_rgba(15,23,42,0.04)] divide-y divide-neutral-200/70 dark:divide-[#1F2330] overflow-hidden">
         <div className="px-5 py-4">
           <h2 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">Account</h2>
           <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
@@ -328,8 +328,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           <div className="space-y-2.5">
             {/* Email & Password row */}
-            <div className="rounded-lg border border-neutral-200/80 dark:border-[#23262F] bg-neutral-50/60 dark:bg-[#101218] px-3.5 py-3">
-              <div className="flex items-center justify-between gap-3">
+            <div className="rounded-xl border border-neutral-200/80 dark:border-[#222633] bg-neutral-50/70 dark:bg-[#0E1017] px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <Mail className="w-4 h-4 text-neutral-500 dark:text-neutral-400 shrink-0" />
                   <div className="min-w-0">
@@ -431,7 +431,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
 
             {/* Google identity row */}
-            <div className="rounded-lg border border-neutral-200/80 dark:border-[#23262F] bg-neutral-50/60 dark:bg-[#101218] px-3.5 py-3 flex items-center justify-between gap-3">
+            <div className="rounded-xl border border-neutral-200/80 dark:border-[#222633] bg-neutral-50/70 dark:bg-[#0E1017] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                   <path
@@ -483,17 +483,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       {/* 2. AI Configuration (BYOK) */}
-      <section className="rounded-xl border border-neutral-200 dark:border-[#23262F] bg-white dark:bg-[#12141A] divide-y divide-neutral-200/70 dark:divide-[#23262F]">
+      <section className="rounded-2xl border border-neutral-200/85 dark:border-[#222633] bg-white dark:bg-[#12141B] shadow-[0_1px_2px_rgba(15,23,42,0.04)] divide-y divide-neutral-200/70 dark:divide-[#1F2330] overflow-hidden">
         <div className="px-5 py-4 flex items-start justify-between gap-4">
           <div>
             <h2 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
               AI Configuration
             </h2>
-            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 leading-relaxed">
               Bring your own API key for smart categorization, tagging, and semantic AI Discover. Keys are encrypted server-side with AES-256-GCM and never exposed to the browser.
             </p>
           </div>
-          <span className="font-mono text-[11px] shrink-0 text-neutral-500 dark:text-neutral-400">
+          <span
+            className={`font-mono text-[11px] font-medium shrink-0 ${
+              aiSettings?.configured
+                ? 'text-emerald-600 dark:text-emerald-400'
+                : 'text-neutral-400 dark:text-neutral-500'
+            }`}
+          >
             {aiSettings?.configured ? 'Active' : 'Not configured'}
           </span>
         </div>
@@ -504,7 +510,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
               AI Provider
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {(['gemini', 'openai'] as AIProviderId[]).map((pid) => {
                 const active = provider === pid;
                 return (
@@ -512,10 +518,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     key={pid}
                     type="button"
                     onClick={() => handleProviderChange(pid)}
-                    className={`px-3.5 py-2.5 rounded-lg text-left border transition-colors cursor-pointer ${
+                    className={`px-4 py-3 rounded-xl text-left border transition-all cursor-pointer ${
                       active
-                        ? 'border-violet-600 bg-violet-50/70 text-neutral-900 dark:border-violet-500 dark:bg-violet-950/30 dark:text-neutral-100'
-                        : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50 dark:border-[#262A35] dark:bg-[#161820] dark:text-neutral-300'
+                        ? 'border-violet-500 bg-violet-50/70 text-neutral-900 shadow-[inset_0_0_0_1px_rgba(124,58,237,0.12)] dark:border-violet-500/70 dark:bg-violet-500/12 dark:text-neutral-100'
+                        : 'border-neutral-200/90 bg-white text-neutral-700 hover:bg-neutral-50 dark:border-[#262B38] dark:bg-[#161923] dark:text-neutral-300 dark:hover:bg-[#1C202C]'
                     }`}
                   >
                     <div className="text-xs font-semibold">{AI_PROVIDERS[pid].name}</div>
@@ -533,17 +539,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
               Preferred model
             </label>
-            <select
+            <Select
+              aria-label="Preferred AI model"
               value={selectedModel}
               onChange={(e) => setSelectedModel(e.target.value)}
-              className="w-full h-10 px-3 rounded-lg text-sm bg-white text-neutral-900 border border-neutral-200 focus:outline-none focus:border-violet-600 focus:ring-2 focus:ring-violet-600/15 dark:bg-[#12141A] dark:text-neutral-100 dark:border-[#262A35]"
             >
               {providerMeta.models.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.label} — {m.description}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
 
           {/* API Key Input */}
@@ -683,7 +689,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       {/* 3. Appearance */}
-      <section className="rounded-xl border border-neutral-200 dark:border-[#23262F] bg-white dark:bg-[#12141A] p-5 space-y-3">
+      <section className="rounded-2xl border border-neutral-200/85 dark:border-[#222633] bg-white dark:bg-[#12141B] shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-5 space-y-3.5">
         <div>
           <h2 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">Appearance</h2>
           <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
@@ -691,7 +697,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </p>
         </div>
 
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-3 gap-2.5">
           {(
             [
               { value: 'light', label: 'Light', icon: Sun },
@@ -705,10 +711,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 key={value}
                 type="button"
                 onClick={() => setTheme(value)}
-                className={`flex items-center justify-center gap-2 h-10 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                className={`flex items-center justify-center gap-2 h-10 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
                   active
-                    ? 'border-violet-600 bg-violet-50/70 text-violet-900 dark:border-violet-500 dark:bg-violet-950/30 dark:text-violet-200'
-                    : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50 dark:border-[#262A35] dark:bg-[#161820] dark:text-neutral-300'
+                    ? 'border-violet-500 bg-violet-50/75 text-violet-900 shadow-[inset_0_0_0_1px_rgba(124,58,237,0.12)] dark:border-violet-500/70 dark:bg-violet-500/12 dark:text-violet-200'
+                    : 'border-neutral-200/90 bg-white text-neutral-700 hover:bg-neutral-50 dark:border-[#262B38] dark:bg-[#161923] dark:text-neutral-300 dark:hover:bg-[#1C202C]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -720,11 +726,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       {/* 4. Data & Privacy */}
-      <section className="rounded-xl border border-neutral-200 dark:border-[#23262F] bg-white dark:bg-[#12141A] divide-y divide-neutral-200/70 dark:divide-[#23262F]">
+      <section className="rounded-2xl border border-neutral-200/85 dark:border-[#222633] bg-white dark:bg-[#12141B] shadow-[0_1px_2px_rgba(15,23,42,0.04)] divide-y divide-neutral-200/70 dark:divide-[#1F2330] overflow-hidden">
         <div className="px-5 py-4 flex items-center justify-between gap-4">
           <div>
             <h2 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-              Data & Privacy
+              Data &amp; Privacy
             </h2>
             <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
               Export your complete resource library at any time, or install Folio as an app.

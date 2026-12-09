@@ -28,7 +28,7 @@ import {
   type ResourceType,
   type StorageConfigDTO,
 } from '../shared/types';
-import { Button, Input, Modal, Textarea } from './ui/Primitives';
+import { Button, Input, Modal, Select, Textarea } from './ui/Primitives';
 import { formatShortDate } from './ResourceCard';
 import { formatFileSize, isPdfAttachment } from './AttachmentPreviewModal';
 
@@ -516,7 +516,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
           <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
             URL <span className="text-red-500">*</span>
           </label>
-          <div className="flex gap-2">
+          <div className="flex flex-col sm:flex-row gap-2">
             <Input
               type="text"
               placeholder="https://github.com/..."
@@ -536,6 +536,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
               onClick={() => void handleExtract(url, aiConfigured)}
               disabled={extracting || !url.trim()}
               title={aiConfigured ? 'Fetch page details & AI suggestions' : 'Fetch page metadata'}
+              className="shrink-0"
             >
               {aiConfigured ? (
                 <Sparkles className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
@@ -547,7 +548,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
           </div>
 
           {duplicate && (
-            <div className="mt-2 flex items-start justify-between gap-3 px-3 py-2.5 rounded-lg text-xs bg-amber-50 text-amber-900 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-200 dark:border-amber-900/60">
+            <div className="mt-2.5 flex items-start justify-between gap-3 px-3.5 py-2.5 rounded-xl text-xs bg-amber-50 text-amber-900 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-200 dark:border-amber-900/60">
               <div className="flex items-start gap-2 min-w-0">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
                 <div className="min-w-0">
@@ -560,11 +561,8 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
               {onOpenExisting && (
                 <button
                   type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenExisting(duplicate.id);
-                  }}
-                  className="shrink-0 font-medium underline cursor-pointer"
+                  onClick={() => onOpenExisting(duplicate.id)}
+                  className="shrink-0 font-semibold underline cursor-pointer"
                 >
                   View
                 </button>
@@ -573,22 +571,19 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
           )}
 
           {extractResult?.limitedMetadata && extractResult.limitedReason && (
-            <p className="mt-2 text-xs text-neutral-600 dark:text-neutral-400 bg-neutral-100/80 dark:bg-[#191C25] px-3 py-2 rounded-lg leading-relaxed">
+            <p className="mt-2 text-xs text-neutral-600 dark:text-neutral-400 bg-neutral-100/80 dark:bg-[#161923] px-3.5 py-2.5 rounded-xl leading-relaxed">
               {extractResult.limitedReason}
             </p>
           )}
 
           {extractResult?.aiNotice && (
-            <div className="mt-2 flex items-center justify-between gap-2 text-xs text-neutral-600 dark:text-neutral-400 bg-neutral-100/80 dark:bg-[#191C25] px-3 py-2 rounded-lg">
+            <div className="mt-2 flex items-center justify-between gap-2 text-xs text-neutral-600 dark:text-neutral-400 bg-neutral-100/80 dark:bg-[#161923] px-3.5 py-2.5 rounded-xl">
               <span>{extractResult.aiNotice}</span>
               {!aiConfigured && onOpenAISettings && (
                 <button
                   type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenAISettings();
-                  }}
-                  className="shrink-0 font-medium text-violet-600 dark:text-violet-400 hover:underline cursor-pointer"
+                  onClick={() => onOpenAISettings()}
+                  className="shrink-0 font-semibold text-violet-600 dark:text-violet-400 hover:underline cursor-pointer"
                 >
                   Configure AI
                 </button>
@@ -597,12 +592,12 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
           )}
 
           {pendingAiSuggestion && (
-            <div className="mt-2 flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-xs bg-violet-50 text-violet-900 border border-violet-200 dark:bg-violet-950/40 dark:text-violet-200 dark:border-violet-900/60">
+            <div className="mt-2 flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-xs bg-violet-50 text-violet-900 border border-violet-200 dark:bg-violet-950/40 dark:text-violet-200 dark:border-violet-900/60">
               <span>AI generated alternative title/description suggestions. Your manual edits were preserved.</span>
               <button
                 type="button"
                 onClick={applyPendingSuggestion}
-                className="shrink-0 font-medium underline cursor-pointer"
+                className="shrink-0 font-semibold underline cursor-pointer"
               >
                 Apply suggestions
               </button>
@@ -632,20 +627,20 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
             <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
               Type
             </label>
-            <select
+            <Select
+              aria-label="Resource type"
               value={resourceType}
               onChange={(e) => {
                 dirtyRef.current.add('resourceType');
                 setResourceType(e.target.value as ResourceType);
               }}
-              className="w-full h-10 px-3 rounded-lg text-sm bg-white text-neutral-900 border border-neutral-200 focus:outline-none focus:border-violet-600 focus:ring-2 focus:ring-violet-600/15 dark:bg-[#12141A] dark:text-neutral-100 dark:border-[#262A35] dark:focus:border-violet-500"
             >
               {RESOURCE_TYPES.map((rt) => (
                 <option key={rt.value} value={rt.value}>
                   {rt.label}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         </div>
 
@@ -674,7 +669,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
             <button
               type="button"
               onClick={() => setShowNewCatInput((v) => !v)}
-              className="text-xs text-violet-600 dark:text-violet-400 hover:underline flex items-center gap-1 cursor-pointer"
+              className="text-xs font-medium text-violet-600 dark:text-violet-400 hover:underline flex items-center gap-1 cursor-pointer"
             >
               <Plus className="w-3 h-3" />
               <span>New category</span>
@@ -682,7 +677,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
           </div>
 
           {extractResult?.aiSuggested?.suggestedNewCategory && (
-            <div className="mb-2 flex items-center justify-between gap-2 text-xs bg-neutral-100 dark:bg-[#191C25] px-3 py-1.5 rounded-lg text-neutral-700 dark:text-neutral-300">
+            <div className="mb-2 flex items-center justify-between gap-2 text-xs bg-neutral-100/90 dark:bg-[#161923] px-3.5 py-2 rounded-xl text-neutral-700 dark:text-neutral-300">
               <span>
                 Suggested new category: <strong>{extractResult.aiSuggested.suggestedNewCategory}</strong>
               </span>
@@ -692,9 +687,9 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
                 onClick={() =>
                   void handleQuickCreateCategory(extractResult.aiSuggested?.suggestedNewCategory || '')
                 }
-                className="font-medium text-violet-600 dark:text-violet-400 hover:underline cursor-pointer"
+                className="font-semibold text-violet-600 dark:text-violet-400 hover:underline cursor-pointer"
               >
-                Create & select
+                Create &amp; select
               </button>
             </div>
           )}
@@ -731,10 +726,10 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
                   key={cat.id}
                   type="button"
                   onClick={() => handleToggleCategory(cat.id)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                     selected
-                      ? 'bg-violet-600 text-white border-violet-600 dark:bg-violet-600 dark:border-violet-500'
-                      : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 dark:bg-[#171921] dark:text-neutral-300 dark:border-[#262A35] dark:hover:bg-[#1E212C]'
+                      ? 'bg-violet-600 text-white border-violet-600 shadow-2xs dark:bg-violet-600 dark:border-violet-500'
+                      : 'bg-white text-neutral-700 border-neutral-200/90 hover:border-neutral-300 hover:bg-neutral-50 dark:bg-[#161923] dark:text-neutral-300 dark:border-[#262B38] dark:hover:bg-[#1C202C]'
                   }`}
                 >
                   {selected && <Check className="w-3 h-3" />}
@@ -767,6 +762,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
               variant="secondary"
               onClick={() => handleAddTag(tagInput)}
               disabled={!tagInput.trim()}
+              className="shrink-0"
             >
               Add
             </Button>
@@ -782,7 +778,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
                     setTags((prev) => prev.filter((t) => t !== tag));
                   }}
                   title="Remove tag"
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-[#1B1E28] dark:text-neutral-300 dark:hover:bg-[#252938] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-[#191D28] dark:text-neutral-300 dark:hover:bg-[#232838] transition-colors cursor-pointer"
                 >
                   <span>#{tag}</span>
                   <X className="w-3 h-3 text-neutral-400" />
@@ -794,7 +790,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
 
         {/* Compact Attachments Section */}
         <div>
-          <div className="flex items-center justify-between mb-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5">
             <label className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-700 dark:text-neutral-300">
               <Paperclip className="w-3.5 h-3.5 text-neutral-400" />
               <span>Attachments</span>
@@ -841,10 +837,10 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
                 fileInputRef.current?.click();
               }
             }}
-            className={`min-h-[44px] px-3.5 py-3 rounded-lg border border-dashed transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+            className={`min-h-[48px] px-4 py-3 rounded-xl border border-dashed transition-colors flex items-center justify-between gap-3 cursor-pointer ${
               isDraggingFiles
-                ? 'border-violet-500 bg-violet-50/60 dark:bg-violet-950/25'
-                : 'border-neutral-300 dark:border-[#2B3040] bg-neutral-50/60 dark:bg-[#151821]/70 hover:border-neutral-400 dark:hover:border-[#3A4054]'
+                ? 'border-violet-500 bg-violet-50/70 dark:bg-violet-500/12'
+                : 'border-neutral-300 dark:border-[#2B3040] bg-neutral-50/70 dark:bg-[#141721] hover:border-violet-400/80 dark:hover:border-violet-500/40'
             }`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
@@ -860,13 +856,13 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
                 </p>
               </div>
             </div>
-            <span className="shrink-0 text-xs font-medium text-violet-600 dark:text-violet-400">
+            <span className="shrink-0 text-xs font-semibold text-violet-600 dark:text-violet-400">
               Choose files
             </span>
           </div>
 
           {attachmentNotice && (
-            <div className="mt-2 flex items-start gap-2 px-3 py-2 rounded-lg text-xs bg-amber-50 text-amber-900 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-900/60">
+            <div className="mt-2 flex items-start gap-2 px-3.5 py-2.5 rounded-xl text-xs bg-amber-50 text-amber-900 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-900/60">
               <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
               <span>{attachmentNotice}</span>
             </div>
@@ -874,12 +870,12 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
 
           {/* Saved & Pending Attachments List */}
           {(savedAttachments.length > 0 || uploadQueue.length > 0) && (
-            <div className="mt-2 rounded-lg border border-neutral-200 dark:border-[#23262F] divide-y divide-neutral-200/70 dark:divide-[#23262F] bg-white dark:bg-[#141720] overflow-hidden">
+            <div className="mt-2 rounded-xl border border-neutral-200/85 dark:border-[#222633] divide-y divide-neutral-200/70 dark:divide-[#1F2330] bg-white dark:bg-[#141720] overflow-hidden">
               {savedAttachments.map((att) => {
                 const isPdf = isPdfAttachment(att.fileType);
                 const isDeleting = deletingAttId === att.id;
                 return (
-                  <div key={att.id} className="flex items-center justify-between gap-2.5 px-3 py-2">
+                  <div key={att.id} className="flex items-center justify-between gap-2.5 px-3.5 py-2.5">
                     <div className="flex items-center gap-2.5 min-w-0">
                       {isPdf ? (
                         <FileText className="w-4 h-4 shrink-0 text-neutral-500 dark:text-neutral-400" />
@@ -900,7 +896,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
                       disabled={isDeleting}
                       onClick={() => void handleDeleteSavedAttachment(att)}
                       aria-label={`Remove ${att.fileName}`}
-                      className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-md text-neutral-400 hover:text-red-600 hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-950/40 transition-colors cursor-pointer disabled:opacity-50"
+                      className="h-8 w-8 flex items-center justify-center rounded-lg text-neutral-400 hover:text-red-600 hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-950/40 transition-colors cursor-pointer disabled:opacity-50"
                     >
                       {isDeleting ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -916,7 +912,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
                 const isPdf =
                   item.file.type === 'application/pdf' || item.file.name.toLowerCase().endsWith('.pdf');
                 return (
-                  <div key={item.localId} className="px-3 py-2 space-y-1.5">
+                  <div key={item.localId} className="px-3.5 py-2.5 space-y-1.5">
                     <div className="flex items-center justify-between gap-2.5">
                       <div className="flex items-center gap-2.5 min-w-0">
                         {isPdf ? (
@@ -960,7 +956,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
                               setUploadQueue((prev) => prev.filter((q) => q.localId !== item.localId))
                             }
                             aria-label={`Remove ${item.file.name}`}
-                            className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-md text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 dark:hover:text-neutral-200 dark:hover:bg-[#1E212C] cursor-pointer"
+                            className="h-8 w-8 flex items-center justify-center rounded-lg text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 dark:hover:text-neutral-200 dark:hover:bg-[#1E212C] cursor-pointer"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
@@ -1007,10 +1003,10 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
           <button
             type="button"
             onClick={() => setIsFavourite((v) => !v)}
-            className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
               isFavourite
                 ? 'bg-amber-50 text-amber-900 border-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-900/60'
-                : 'bg-white text-neutral-600 border-neutral-200 hover:bg-neutral-50 dark:bg-[#171921] dark:text-neutral-300 dark:border-[#262A35]'
+                : 'bg-white text-neutral-600 border-neutral-200/90 hover:bg-neutral-50 dark:bg-[#161923] dark:text-neutral-300 dark:border-[#262B38]'
             }`}
           >
             <Star className={`w-3.5 h-3.5 ${isFavourite ? 'fill-amber-400 text-amber-500' : ''}`} />
@@ -1019,12 +1015,15 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
         </div>
 
         {error && (
-          <div className="text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/60 rounded-lg px-3 py-2.5">
+          <div
+            role="alert"
+            className="text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/60 rounded-xl px-3.5 py-2.5"
+          >
             {error}
           </div>
         )}
 
-        <div className="flex items-center justify-end gap-2 pt-3 border-t border-neutral-200/80 dark:border-[#23262F]">
+        <div className="flex items-center justify-end gap-2 pt-3 border-t border-neutral-200/80 dark:border-[#222633]">
           <Button variant="ghost" onClick={onClose} disabled={saving || isUploadingAny}>
             {activeResourceId && !editingResource && failedCount > 0 ? 'Done' : 'Cancel'}
           </Button>

@@ -199,7 +199,11 @@ export const AuthScreen: React.FC = () => {
         setError('Please enter your name.');
         return;
       }
-      if (mode !== 'reset' && password.length < 6) {
+      if (mode === 'signin' && !password) {
+        setError('Please enter your password.');
+        return;
+      }
+      if (mode === 'signup' && password.length < 6) {
         setError('Password must be at least 6 characters long.');
         return;
       }
@@ -215,9 +219,9 @@ export const AuthScreen: React.FC = () => {
       }
 
       if (mode === 'signin') {
-        await signInWithEmail(email, password);
+        await signInWithEmail(email.trim(), password);
       } else if (mode === 'signup') {
-        const result = await signUpWithEmail(email, password, displayName);
+        const result = await signUpWithEmail(email.trim(), password, displayName);
         if (result.alreadyRegistered) {
           setNotice(
             'An account with this email already exists. Sign in with Google or your password, or use Forgot password to add a password to your existing account.'
@@ -257,26 +261,26 @@ export const AuthScreen: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAFAFB] dark:bg-[#0B0C0F] text-neutral-900 dark:text-neutral-100">
-      <header className="flex items-center justify-between px-6 py-4 max-w-6xl w-full mx-auto">
+    <div className="min-h-screen flex flex-col bg-transparent text-neutral-900 dark:text-neutral-100">
+      <header className="flex items-center justify-between px-5 sm:px-6 py-4 max-w-5xl w-full mx-auto">
         <div className="flex items-center gap-2.5">
-          <BrandMark size={26} />
-          <span className="font-display font-semibold text-base tracking-tight">Folio</span>
+          <BrandMark size={28} />
+          <span className="font-display font-bold text-base tracking-tight">Folio</span>
         </div>
         <button
           type="button"
           onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
           aria-label="Toggle color theme"
-          className="h-9 w-9 flex items-center justify-center rounded-lg border border-neutral-200 dark:border-[#23262F] bg-white dark:bg-[#12141A] text-neutral-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-[#1A1D26] transition-colors cursor-pointer"
+          className="h-9 w-9 flex items-center justify-center rounded-xl border border-neutral-200/90 dark:border-[#242836] bg-white dark:bg-[#12141B] text-neutral-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-[#1A1E2A] shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors cursor-pointer"
         >
           {resolvedTheme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
         </button>
       </header>
 
-      <main className="flex-1 flex items-center justify-center px-4 py-10">
-        <div className="w-full max-w-[400px]">
+      <main className="flex-1 flex items-center justify-center px-4 py-8 sm:py-12">
+        <div className="w-full max-w-[410px]">
           <div className="mb-7">
-            <h1 className="text-2xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
+            <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-neutral-900 dark:text-neutral-50 leading-tight">
               {isPasswordRecovery
                 ? 'Choose a new password'
                 : mode === 'signin'
@@ -294,12 +298,12 @@ export const AuthScreen: React.FC = () => {
             </p>
           </div>
 
-          <div className="bg-white dark:bg-[#12141A] border border-neutral-200 dark:border-[#23262F] rounded-xl p-6 space-y-5">
+          <div className="bg-white dark:bg-[#12141B] border border-neutral-200/90 dark:border-[#222633] rounded-2xl p-5 sm:p-6 shadow-[0_12px_36px_-16px_rgba(15,23,42,0.12)] dark:shadow-[0_16px_40px_-16px_rgba(0,0,0,0.55)] space-y-5">
             {!isPasswordRecovery && mode !== 'reset' && (
               <div
                 role="tablist"
                 aria-label="Authentication mode"
-                className="grid grid-cols-2 p-1 rounded-lg bg-neutral-100 dark:bg-[#0E1015] border border-neutral-200/70 dark:border-[#1E212B]"
+                className="grid grid-cols-2 p-1 rounded-xl bg-neutral-100/90 dark:bg-[#0C0E14] border border-neutral-200/70 dark:border-[#1E222E]"
               >
                 <button
                   type="button"
@@ -307,9 +311,9 @@ export const AuthScreen: React.FC = () => {
                   aria-selected={mode === 'signin'}
                   onClick={() => switchMode('signin')}
                   disabled={busy}
-                  className={`h-8 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                  className={`h-8.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     mode === 'signin'
-                      ? 'bg-white dark:bg-[#1A1D26] text-neutral-900 dark:text-neutral-50 shadow-2xs'
+                      ? 'bg-white dark:bg-[#1A1E2A] text-neutral-900 dark:text-neutral-50 shadow-2xs'
                       : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'
                   }`}
                 >
@@ -321,9 +325,9 @@ export const AuthScreen: React.FC = () => {
                   aria-selected={mode === 'signup'}
                   onClick={() => switchMode('signup')}
                   disabled={busy}
-                  className={`h-8 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                  className={`h-8.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     mode === 'signup'
-                      ? 'bg-white dark:bg-[#1A1D26] text-neutral-900 dark:text-neutral-50 shadow-2xs'
+                      ? 'bg-white dark:bg-[#1A1E2A] text-neutral-900 dark:text-neutral-50 shadow-2xs'
                       : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'
                   }`}
                 >
@@ -333,7 +337,7 @@ export const AuthScreen: React.FC = () => {
             )}
 
             {configError && (
-              <div className="text-xs text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 rounded-lg px-3 py-2.5 leading-relaxed">
+              <div className="text-xs text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 rounded-xl px-3.5 py-2.5 leading-relaxed">
                 {configError}
               </div>
             )}
@@ -494,7 +498,7 @@ export const AuthScreen: React.FC = () => {
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                        minLength={6}
+                        minLength={mode === 'signup' ? 6 : undefined}
                         disabled={busy}
                         required
                       />
@@ -506,7 +510,7 @@ export const AuthScreen: React.FC = () => {
               {activeError && (
                 <div
                   role="alert"
-                  className="text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/60 rounded-lg px-3 py-2.5 leading-relaxed space-y-1.5"
+                  className="text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/60 rounded-xl px-3.5 py-2.5 leading-relaxed space-y-1.5"
                 >
                   <p>{activeError}</p>
                   {isAccountNotFound && mode !== 'signup' && (
@@ -524,7 +528,7 @@ export const AuthScreen: React.FC = () => {
               {notice && (
                 <div
                   role="status"
-                  className="text-xs text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900/60 rounded-lg px-3 py-2.5 leading-relaxed"
+                  className="text-xs text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900/60 rounded-xl px-3.5 py-2.5 leading-relaxed"
                 >
                   {notice}
                 </div>

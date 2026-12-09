@@ -117,7 +117,7 @@ export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-neutral-950/65 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[55] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-neutral-950/65 backdrop-blur-[3px]"
       role="dialog"
       aria-modal="true"
       aria-label={`Preview ${attachment.fileName}`}
@@ -125,15 +125,15 @@ export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-4xl max-h-[94vh] flex flex-col bg-white dark:bg-[#12141A] border border-neutral-200 dark:border-[#23262F] rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden">
+      <div className="w-full max-w-4xl max-h-[94dvh] flex flex-col bg-white dark:bg-[#12141B] border border-neutral-200/90 dark:border-[#242836] rounded-t-2xl sm:rounded-2xl shadow-[0_24px_64px_-12px_rgba(15,23,42,0.35)] overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-neutral-200/80 dark:border-[#23262F]">
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-neutral-200/80 dark:border-[#222633]">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-neutral-100 text-neutral-600 dark:bg-[#1B1E28] dark:text-neutral-300">
+            <div className="w-8.5 h-8.5 rounded-xl flex items-center justify-center shrink-0 bg-neutral-100 text-neutral-600 dark:bg-[#191D28] dark:text-neutral-300">
               {isPdf ? <FileText className="w-4 h-4" /> : <ImageIcon className="w-4 h-4" />}
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm font-medium text-neutral-900 dark:text-neutral-100 truncate">
+              <h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 truncate">
                 {attachment.fileName}
               </h3>
               <p className="text-[11px] text-neutral-500 dark:text-neutral-400 font-mono tabular-nums">
@@ -149,7 +149,7 @@ export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({
                 href={signedUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hidden sm:inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium bg-white text-neutral-700 border border-neutral-200 hover:bg-neutral-50 dark:bg-[#171921] dark:text-neutral-200 dark:border-[#262A35] dark:hover:bg-[#1E212C] transition-colors"
+                className="hidden sm:inline-flex items-center justify-center gap-1.5 h-8.5 px-3 rounded-lg text-xs font-medium bg-white text-neutral-700 border border-neutral-200/90 hover:bg-neutral-50 dark:bg-[#161923] dark:text-neutral-200 dark:border-[#262B38] dark:hover:bg-[#1C202C] transition-colors"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 <span>Open</span>
@@ -172,7 +172,7 @@ export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close preview"
-              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:text-neutral-100 dark:hover:bg-[#1D202A] transition-colors cursor-pointer"
+              className="h-9 w-9 flex items-center justify-center rounded-xl text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:text-neutral-100 dark:hover:bg-[#1B1F2B] transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -180,7 +180,7 @@ export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-auto p-4 sm:p-5 bg-neutral-50/80 dark:bg-[#0B0C0F] flex flex-col items-center justify-center min-h-[320px]">
+        <div className="flex-1 overflow-auto p-4 sm:p-5 bg-neutral-50/80 dark:bg-[#0A0B0F] flex flex-col items-center justify-center min-h-[320px]">
           {loading && (
             <div className="flex flex-col items-center gap-2.5 py-16 text-neutral-500 dark:text-neutral-400">
               <Loader2 className="w-5 h-5 animate-spin text-violet-600 dark:text-violet-400" />

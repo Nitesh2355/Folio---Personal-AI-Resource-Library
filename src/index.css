@@ -1,68 +1,67 @@
 @import "tailwindcss";
+
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    color-scheme: light;
+    overflow-x: clip;
   }
 
-  h1, h2, h3, h4 {
-    font-family: var(--font-display);
-    text-wrap: balance;
+  html.dark {
+    color-scheme: dark;
   }
 
-  .dark body {
-    letter-spacing: 0.005em;
-  }
-}
-
-.pb-safe {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-}
-
-
-/* Folio visual refresh — presentation only */
-@layer base {
   body {
-    background:
-      radial-gradient(ellipse at 12% 0%, rgba(124, 58, 237, 0.055), transparent 34rem),
-      #fafafb;
-    letter-spacing: -0.012em;
+    overflow-x: clip;
+    background-color: #f8f9fb;
+    background-image: radial-gradient(
+      ellipse 70% 45% at 50% -12%,
+      rgba(124, 58, 237, 0.055),
+      transparent 70%
+    );
+    background-attachment: fixed;
   }
-  .dark body {
-    background:
-      radial-gradient(ellipse at 12% 0%, rgba(124, 58, 237, 0.11), transparent 38rem),
-      #0b0c0f;
+
+  html.dark body {
+    background-color: #0a0b0f;
+    background-image: radial-gradient(
+      ellipse 70% 45% at 50% -12%,
+      rgba(139, 92, 246, 0.1),
+      transparent 70%
+    );
   }
-  ::selection { background: rgba(124, 58, 237, .2); }
-  input, textarea, select, button { -webkit-tap-highlight-color: transparent; }
-  input:focus-visible, textarea:focus-visible, select:focus-visible {
-    outline: none;
-    border-color: #8b5cf6 !important;
-    box-shadow: 0 0 0 4px rgba(139, 92, 246, .13) !important;
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
   }
-  button, a { touch-action: manipulation; }
+
+  /* Subtle, consistent scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(113, 113, 122, 0.25) transparent;
+  }
+
+  html.dark * {
+    scrollbar-color: rgba(161, 161, 170, 0.2) transparent;
+  }
 }
-@layer components {
-  main {
-    scroll-margin-top: 5rem;
-  }
+
+/* Safe-area padding helper for mobile bottom bar */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }

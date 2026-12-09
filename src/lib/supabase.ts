@@ -51,9 +51,18 @@ function isValidPublishableKey(raw: string): boolean {
 
 function readBuildTimeConfig(): SupabaseResolvedConfig | null {
   const env = import.meta.env as Record<string, string | undefined>;
-  const url = env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/+$/, '') || '';
-  const publishableKey = env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim() || '';
-  const appUrlRaw = env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, '') || '';
+  const url = (env.NEXT_PUBLIC_SUPABASE_URL || env.VITE_SUPABASE_URL || '')
+    .trim()
+    .replace(/\/+$/, '');
+  const publishableKey = (
+    env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+    env.VITE_SUPABASE_ANON_KEY ||
+    ''
+  ).trim();
+  const appUrlRaw = (env.NEXT_PUBLIC_APP_URL || env.VITE_APP_URL || '')
+    .trim()
+    .replace(/\/+$/, '');
   const appUrl = isValidHttpUrl(appUrlRaw) ? appUrlRaw : null;
   if (isValidSupabaseUrl(url) && isValidPublishableKey(publishableKey)) {
     return { url, publishableKey, appUrl, source: 'build-env' };
@@ -225,7 +234,7 @@ function buildClient(config: SupabaseResolvedConfig): SupabaseClient {
   };
 
   const cookiesWritable = probeDocumentCookieWritable(baseCookieOptions);
-  cachedStorageMode = cookiesWritable ? 'cookie' : 'cookie+fallback';
+  cachedStorageMode = cookiesWritable && !inIframe ? 'cookie' : 'cookie+fallback';
 
   return createBrowserClient(config.url, config.publishableKey, {
     cookieOptions: baseCookieOptions,
@@ -239,22 +248,24 @@ function buildClient(config: SupabaseResolvedConfig): SupabaseClient {
               }))
             : [];
 
-        if (cookiesWritable) {
-          // Prefer native document.cookie so browser and server stay in exact sync,
-          // only falling back to mirror if native cookies contain no Supabase auth chunks.
-          const hasNativeAuthCookie = docCookies.some((c) => c.name.startsWith('sb-'));
-          if (hasNativeAuthCookie) {
+        if (!inIframe && cookiesWritable && cachedStorageMode === 'cookie') {
+          // On top-level same-site loads (e.g. Vercel), prefer native document.cookie when
+          // an actual Supabase auth-token chunk is present so browser and server stay in sync.
+          const hasNativeAuthToken = docCookies.some((c) => /^sb-[^=]+-auth-token/i.test(c.name));
+          if (hasNativeAuthToken) {
             return docCookies;
           }
         }
 
+        // Inside cross-origin iframes (e.g. AI Studio preview) or when cookies are restricted,
+        // merge localStorage mirror + document.cookie so chunked JWT tokens survive page reload.
         const merged = new Map<string, string>();
         const mirror = readMirrorStore();
         for (const [name, value] of Object.entries(mirror)) {
-          merged.set(name, value);
+          if (value) merged.set(name, value);
         }
         for (const { name, value } of docCookies) {
-          merged.set(name, value);
+          if (value) merged.set(name, value);
         }
         return Array.from(merged.entries()).map(([name, value]) => ({ name, value }));
       },
@@ -284,7 +295,7 @@ function buildClient(config: SupabaseResolvedConfig): SupabaseClient {
           }
           if (isRemoval) {
             writeMirrorEntry(name, '', true);
-          } else if (!stuckInDocumentCookie || !cookiesWritable) {
+          } else if (inIframe || !stuckInDocumentCookie || !cookiesWritable) {
             cachedStorageMode = 'cookie+fallback';
             writeMirrorEntry(name, value, false);
           }
@@ -294,7 +305,7 @@ function buildClient(config: SupabaseResolvedConfig): SupabaseClient {
     auth: {
       persistSession: true,
       autoRefreshToken: true,
-      detectSessionInUrl: true,
+      detectSessionInUrl: false,
       flowType: 'pkce',
     },
   });
