@@ -7,7 +7,6 @@ import {
   Moon,
   Plus,
   Settings as SettingsIcon,
-  Sparkles,
   Star,
   Sun,
 } from 'lucide-react';
@@ -35,7 +34,7 @@ import { SettingsView } from './components/SettingsView';
 import { ResourceFormModal } from './components/ResourceFormModal';
 import { ResourceDetailModal } from './components/ResourceDetailModal';
 import { OfflineBanner, PWAInstallButton } from './components/PWAControls';
-import { BrandMark, Button, ToastStack, type ToastItem } from './components/ui/Primitives';
+import { AISearchIcon, BrandMark, Button, ToastStack, type ToastItem } from './components/ui/Primitives';
 
 const AppContent: React.FC = () => {
   const {
@@ -637,7 +636,7 @@ const AppContent: React.FC = () => {
     { id: 'resources', label: 'All Resources', icon: Bookmark, count: totalResources },
     { id: 'categories', label: 'Categories', icon: Folder, count: categories.length },
     { id: 'favourites', label: 'Favourites', icon: Star },
-    { id: 'discover', label: 'AI Discover', icon: Sparkles },
+    { id: 'discover', label: 'AI Discover', icon: AISearchIcon },
     { id: 'settings', label: 'Settings', icon: SettingsIcon },
   ];
 
@@ -828,13 +827,13 @@ const AppContent: React.FC = () => {
                 onClick={() => handleNavClick('discover')}
                 aria-label="AI Search"
                 title="AI Search"
-                className={`h-10 w-10 flex items-center justify-center rounded-xl transition-colors cursor-pointer ${
+                className={`h-10 w-10 flex items-center justify-center rounded-xl transition-all duration-150 cursor-pointer ${
                   activeNav === 'discover'
-                    ? 'bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-400'
-                    : 'text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-[#191D28]'
+                    ? 'bg-violet-50 text-violet-700 ring-1 ring-violet-500/25 shadow-[0_2px_10px_-2px_rgba(124,58,237,0.28)] dark:bg-violet-500/15 dark:text-violet-300 dark:ring-violet-400/30'
+                    : 'text-neutral-700 dark:text-neutral-200 hover:bg-violet-50/70 hover:text-violet-700 dark:hover:bg-[#191D28] dark:hover:text-violet-300'
                 }`}
               >
-                <Sparkles className="w-4.5 h-4.5" />
+                <AISearchIcon className="w-[22px] h-[22px]" />
               </button>
               <button
                 type="button"

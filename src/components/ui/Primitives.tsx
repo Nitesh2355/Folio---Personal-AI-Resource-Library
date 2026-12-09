@@ -255,16 +255,104 @@ export const BrandMark: React.FC<{ size?: number }> = ({ size = 28 }) => {
     >
       <rect width="32" height="32" rx="8.5" fill={`url(#${gradId})`} />
       <path
-        d="M9.5 10.2C9.5 9.53726 10.0373 9 10.7 9H19.8C20.4627 9 21 9.53726 21 10.2V22.4C21 22.8418 20.4939 23.0928 20.1434 22.8235L15.7929 19.4796C15.4737 19.2342 15.0263 19.2342 14.7071 19.4796L10.3566 22.8235C10.0061 23.0928 9.5 22.8418 9.5 22.4V10.2Z"
+        d="M10.25 10.2C10.25 9.53726 10.7873 9 11.45 9H20.55C21.2127 9 21.75 9.53726 21.75 10.2V22.4C21.75 22.8418 21.2439 23.0928 20.8934 22.8235L16.5429 19.4796C16.2237 19.2342 15.7763 19.2342 15.4571 19.4796L11.1066 22.8235C10.7561 23.0928 10.25 22.8418 10.25 22.4V10.2Z"
         fill="white"
         fillOpacity="0.96"
       />
-      <circle cx="22.8" cy="10.2" r="2" fill="#DDD6FE" />
       <defs>
         <linearGradient id={gradId} x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
           <stop stopColor="#7C3AED" />
           <stop offset="1" stopColor="#5B21B6" />
         </linearGradient>
+      </defs>
+    </svg>
+  );
+};
+
+export const AISearchIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => {
+  const uid = useId();
+  const sparkleGradId = `${uid}-sparkle`;
+  const lensTintId = `${uid}-lens`;
+
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      className={`shrink-0 ${className}`}
+    >
+      {/* Subtle translucent lens sheen */}
+      <circle cx="10.2" cy="10.8" r="6.6" fill={`url(#${lensTintId})`} />
+
+      {/* Open-top-right magnifying glass ring */}
+      <path
+        d="M 11.7 3.76 A 7.2 7.2 0 1 0 17.33 11.8"
+        stroke="currentColor"
+        strokeWidth="1.85"
+        strokeLinecap="round"
+      />
+
+      {/* Sleek stepped magnifying handle */}
+      <path
+        d="M 15.35 15.95 L 16.95 17.55"
+        stroke="currentColor"
+        strokeWidth="1.85"
+        strokeLinecap="round"
+      />
+      <path
+        d="M 17.35 17.95 L 20.65 21.25"
+        stroke="currentColor"
+        strokeWidth="2.9"
+        strokeLinecap="round"
+      />
+
+      {/* Crisp geometric "AI" monogram optically centered in lens */}
+      <path
+        d="M 6.9 13.45 L 8.85 8.25 L 10.8 13.45"
+        stroke="currentColor"
+        strokeWidth="1.55"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M 7.6 11.85 H 10.1"
+        stroke="currentColor"
+        strokeWidth="1.35"
+        strokeLinecap="round"
+      />
+      <path
+        d="M 13.05 8.35 V 13.45"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+
+      {/* Premium 3-star AI sparkle cluster in the open top-right corner */}
+      <path
+        d="M 17.3 2.1 C 17.55 4.1 18.7 5.25 20.7 5.5 C 18.7 5.75 17.55 6.9 17.3 8.9 C 17.05 6.9 15.9 5.75 13.9 5.5 C 15.9 5.25 17.05 4.1 17.3 2.1 Z"
+        fill={`url(#${sparkleGradId})`}
+      />
+      <path
+        d="M 21.15 7.75 C 21.3 8.75 21.85 9.3 22.85 9.45 C 21.85 9.6 21.3 10.15 21.15 11.15 C 21.0 10.15 20.45 9.6 19.45 9.45 C 20.45 9.3 21.0 8.75 21.15 7.75 Z"
+        fill={`url(#${sparkleGradId})`}
+      />
+      <path
+        d="M 21.1 1.45 C 21.2 2.1 21.55 2.45 22.2 2.55 C 21.55 2.65 21.2 3.0 21.1 3.65 C 21.0 3.0 20.65 2.65 20.0 2.55 C 20.65 2.45 21.0 2.1 21.1 1.45 Z"
+        fill={`url(#${sparkleGradId})`}
+        fillOpacity="0.9"
+      />
+
+      <defs>
+        <linearGradient id={sparkleGradId} x1="14" y1="1.5" x2="22.8" y2="11.2" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#8B5CF6" />
+          <stop offset="0.55" stopColor="#A855F7" />
+          <stop offset="1" stopColor="#D946EF" />
+        </linearGradient>
+        <radialGradient id={lensTintId} cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(11 9.5) rotate(45) scale(8)">
+          <stop stopColor="#8B5CF6" stopOpacity="0.14" />
+          <stop offset="1" stopColor="#8B5CF6" stopOpacity="0" />
+        </radialGradient>
       </defs>
     </svg>
   );

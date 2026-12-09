@@ -4,12 +4,11 @@ import {
   KeyRound,
   Search,
   Settings,
-  Sparkles,
   Star,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import type { AIDiscoverResponseDTO, ResourceDTO } from '../shared/types';
-import { Button, ResourceTypeIcon } from './ui/Primitives';
+import { AISearchIcon, Button, ResourceTypeIcon } from './ui/Primitives';
 import { formatShortDate, getSafeExternalHref } from './ResourceCard';
 
 interface AIDiscoverViewProps {
@@ -121,7 +120,7 @@ export const AIDiscoverView: React.FC<AIDiscoverViewProps> = ({
       >
         <div className="flex flex-col sm:flex-row gap-2.5">
           <div className="relative flex-1 min-w-0">
-            <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <AISearchIcon className="w-[19px] h-[19px] text-violet-600 dark:text-violet-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={query}

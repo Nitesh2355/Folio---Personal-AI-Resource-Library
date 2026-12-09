@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { ArrowRight, Folder, Plus, Search, Sparkles, Star } from 'lucide-react';
+import { ArrowRight, Folder, Plus, Search, Star } from 'lucide-react';
 import type { CategoryDTO, ResourceDTO } from '../shared/types';
 import type { NavSection } from '../lib/navigation';
-import { Button } from './ui/Primitives';
+import { AISearchIcon, Button } from './ui/Primitives';
 import { ResourceCard } from './ResourceCard';
 
 interface HomeViewProps {
@@ -128,7 +128,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               }
               className="flex-1 sm:flex-none h-11 border-violet-200/90 text-violet-700 hover:bg-violet-50/70 hover:border-violet-300 dark:border-violet-500/30 dark:text-violet-300 dark:hover:bg-violet-500/12"
             >
-              <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400" />
+              <AISearchIcon className="w-[18px] h-[18px] text-violet-600 dark:text-violet-400" />
               <span>AI Discover</span>
             </Button>
           </div>
