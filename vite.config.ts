@@ -84,29 +84,10 @@ export default defineConfig(() => {
           enabled: false,
         },
       }),
-      // Clean previously published hashed build artifacts from public/ before Vite copies public/ into dist/
-      // so stale bundles never accumulate across builds or bloat the PWA precache manifest.
+      // Copies src/assets into dist/ so root-relative URLs still resolve in production builds.
       {
-        name: 'clean-stale-published-assets',
+        name: 'copy-unbundled-src-assets',
         apply: 'build',
-        buildStart(): void {
-          const publicDir = path.resolve(import.meta.dirname, 'public');
-          const publicAssetsDir = path.join(publicDir, 'assets');
-          if (fs.existsSync(publicAssetsDir)) {
-            for (const entry of fs.readdirSync(publicAssetsDir)) {
-              if (/\.(js|css|map)$/i.test(entry)) {
-                fs.rmSync(path.join(publicAssetsDir, entry), { force: true });
-              }
-            }
-          }
-          if (fs.existsSync(publicDir)) {
-            for (const entry of fs.readdirSync(publicDir)) {
-              if (/^(workbox-.*\.js|sw\.js|registerSW\.js|manifest\.webmanifest|index\.html)$/i.test(entry)) {
-                fs.rmSync(path.join(publicDir, entry), { force: true });
-              }
-            }
-          }
-        },
         closeBundle(error?: Error): void {
           if (error) {
             return;
