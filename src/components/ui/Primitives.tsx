@@ -215,7 +215,7 @@ export const ToastStack: React.FC<{ toasts: ToastItem[]; onDismiss: (id: string)
 }) => {
   if (toasts.length === 0) return null;
   return (
-    <div className="fixed bottom-28 md:bottom-5 left-4 right-4 sm:left-auto sm:right-5 z-[60] flex flex-col gap-2 max-w-sm sm:w-full pointer-events-none">
+    <div className="fixed bottom-[calc(7rem+env(safe-area-inset-bottom))] md:bottom-5 left-4 right-4 sm:left-auto sm:right-5 z-[60] flex flex-col gap-2 max-w-sm sm:w-full pointer-events-none">
       {toasts.map((t) => (
         <div
           key={t.id}

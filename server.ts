@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import fs from 'fs';
 import http from 'http';
 import multer from 'multer';
 import path from 'path';
@@ -173,9 +174,33 @@ async function generateAndStoreEmbeddingInBackground(
   }
 }
 
+function resolveListenConfig(): { port: number; host: string } {
+  const args = process.argv.slice(2);
+  let cliPort: string | undefined;
+  let cliHost: string | undefined;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--port' && args[i + 1]) {
+      cliPort = args[i + 1];
+      i++;
+    } else if (arg.startsWith('--port=')) {
+      cliPort = arg.slice('--port='.length);
+    } else if (arg === '--host' && args[i + 1]) {
+      cliHost = args[i + 1];
+      i++;
+    } else if (arg.startsWith('--host=')) {
+      cliHost = arg.slice('--host='.length);
+    }
+  }
+  const parsedPort = Number(cliPort || process.env.PORT || 3000);
+  const port = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 3000;
+  const host = cliHost || process.env.HOST || '0.0.0.0';
+  return { port, host };
+}
+
 async function createServerApp() {
   const app = express();
-  const PORT = Number(process.env.PORT || 3000);
+  const { port: PORT, host: HOST } = resolveListenConfig();
 
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -1117,36 +1142,113 @@ export class ErrorOverlay extends HTMLElement {}
       });
     }
 
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: {
-        middlewareMode: true,
-        hmr: hmrDisabled ? false : { server: httpServer },
-      },
-      appType: 'spa',
+    // Never serve stale production PWA files copied into public/ during Vite dev mode.
+    app.get('/sw.js', (_req, res) => {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(
+        "self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',e=>{e.waitUntil(self.registration.unregister().then(()=>caches.keys().then(ks=>Promise.all(ks.map(k=>caches.delete(k))))))});"
+      );
     });
-    app.use(vite.middlewares);
+    app.get('/registerSW.js', (_req, res) => {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      res.send('// Service worker disabled in development mode\n');
+    });
+    app.get('/index.html', (_req, res) => {
+      res.redirect(302, '/');
+    });
+
+    let viteInstance: Awaited<ReturnType<typeof import('vite').createServer>> | null = null;
+    const viteReadyPromise = import('vite').then(({ createServer: createViteServer }) =>
+      createViteServer({
+        server: {
+          middlewareMode: true,
+          allowedHosts: true,
+          hmr: hmrDisabled ? false : { server: httpServer },
+          ...(hmrDisabled ? { ws: false as const } : {}),
+        },
+        appType: 'spa',
+      }).then((instance) => {
+        viteInstance = instance;
+        return instance;
+      })
+    );
+    viteReadyPromise.catch((err) => {
+      console.error('Failed to initialize Vite dev middleware:', err);
+    });
+
+    app.use((req, res, next) => {
+      if (viteInstance) {
+        viteInstance.middlewares(req, res, next);
+        return;
+      }
+      viteReadyPromise
+        .then((instance) => instance.middlewares(req, res, next))
+        .catch((err) => next(err));
+    });
+
+    return {
+      app,
+      httpServer,
+      PORT,
+      HOST,
+      closeVite: () => (viteInstance ? viteInstance.close() : Promise.resolve()),
+    };
   } else {
     // Vercel serves files in /public from its CDN. Express also serves the
-    // same directory for local production runs and handles client-side routes.
+    // same directory for local production runs (falling back to /dist if needed).
     const publicPath = path.resolve(__dirname, 'public');
-    app.use(express.static(publicPath));
+    const distPath = path.resolve(__dirname, 'dist');
+    const staticRoot = fs.existsSync(path.join(publicPath, 'index.html')) ? publicPath : distPath;
+    app.use(express.static(staticRoot));
     app.get('*', (_req, res) => {
-      res.sendFile(path.join(publicPath, 'index.html'));
+      res.sendFile(path.join(staticRoot, 'index.html'));
     });
-  }
 
-  return { app, httpServer, PORT };
+    return { app, httpServer, PORT, HOST, closeVite: null };
+  }
 }
 
-const { app, httpServer, PORT } = await createServerApp();
+const { app, httpServer, PORT, HOST, closeVite } = await createServerApp();
 
 // Vercel detects the default-exported Express app at the repository root.
 // Local development continues to use the existing HTTP server for Vite HMR.
 export default app;
 
 if (process.env.VERCEL !== '1') {
-  httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`Folio server (Supabase backend) listening on http://0.0.0.0:${PORT}`);
+  let listenRetries = 0;
+  const maxListenRetries = 10;
+
+  httpServer.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'EADDRINUSE' && listenRetries < maxListenRetries) {
+      listenRetries += 1;
+      setTimeout(() => {
+        httpServer.listen(PORT, HOST);
+      }, 250);
+      return;
+    }
+    console.error('HTTP server failed to start:', err);
+    process.exit(1);
   });
+
+  httpServer.listen(PORT, HOST, () => {
+    console.log(`Folio server (Supabase backend) listening on http://${HOST}:${PORT}`);
+  });
+
+  let shuttingDown = false;
+  const shutdown = (signal: NodeJS.Signals) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    httpServer.close(() => {
+      Promise.resolve(closeVite?.())
+        .catch(() => {})
+        .finally(() => process.exit(0));
+    });
+    // Force exit if keep-alive sockets linger during a quick restart
+    setTimeout(() => process.exit(0), 2000).unref();
+    void signal;
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
 }

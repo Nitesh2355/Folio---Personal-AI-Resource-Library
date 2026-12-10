@@ -5,15 +5,18 @@ import path from 'path';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig(() => {
+export default defineConfig(({ command }) => {
+  const hmrDisabled = process.env.DISABLE_HMR === 'true';
   return {
     envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
     plugins: [
       react(),
       tailwindcss(),
-      VitePWA({
-        registerType: 'autoUpdate',
-        includeAssets: ['favicon.ico', 'icon.svg', 'favicon-32x32.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+      ...(command === 'build'
+        ? [
+            VitePWA({
+              registerType: 'autoUpdate',
+              includeAssets: ['favicon.ico', 'icon.svg', 'favicon-32x32.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
           name: 'Folio - Personal AI Resource Library',
@@ -81,10 +84,12 @@ export default defineConfig(() => {
             },
           ],
         },
-        devOptions: {
-          enabled: false,
-        },
-      }),
+              devOptions: {
+                enabled: false,
+              },
+            }),
+          ]
+        : []),
       // Copies src/assets into dist/ so root-relative URLs still resolve in production builds.
       {
         name: 'copy-unbundled-src-assets',
@@ -128,8 +133,10 @@ export default defineConfig(() => {
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
-      hmr: process.env.DISABLE_HMR !== 'true',
-      watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      allowedHosts: true,
+      hmr: !hmrDisabled,
+      ...(hmrDisabled ? { ws: false as const } : {}),
+      watch: hmrDisabled ? null : {},
     },
   };
 });

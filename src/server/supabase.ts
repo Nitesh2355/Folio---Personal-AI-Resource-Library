@@ -186,6 +186,22 @@ export function appendSetCookieHeaders(res: Response, cookies: string[]): void {
     byName.set(name, header);
   }
   const merged = orderedNames.map((name) => byName.get(name)!);
+
+  // In local/AI Studio dev mode, the preview nginx reverse proxy uses the default
+  // 4KB proxy_buffer_size. Emitting >3.2KB of chunked Set-Cookie headers causes nginx
+  // to fail with 502 (upstream sent too big header) and show warmup.html ("dev server
+  // didn't start"). Skip oversized Set-Cookie writes in dev only; the browser client
+  // persists tokens directly via createBrowserClient + /api/auth/session JSON sync.
+  if (process.env.NODE_ENV !== 'production' && process.env.VERCEL !== '1') {
+    const totalCookieBytes = merged.reduce(
+      (sum, h) => sum + Buffer.byteLength(`Set-Cookie: ${h}\r\n`, 'utf8'),
+      0
+    );
+    if (totalCookieBytes > 3072) {
+      return;
+    }
+  }
+
   res.setHeader('Set-Cookie', merged);
 }
 
@@ -297,7 +313,7 @@ export interface SessionRefreshedRequest extends Request {
   ssrUser?: User | null;
 }
 
-const STATIC_ASSET_REGEX = /\.(js|mjs|css|png|jpg|jpeg|webp|svg|ico|woff2?|ttf|map|json|txt)$/i;
+const STATIC_ASSET_REGEX = /\.(js|mjs|ts|tsx|jsx|css|png|jpg|jpeg|webp|svg|ico|woff2?|ttf|map|json|txt|webmanifest)$/i;
 
 /**
  * Express SSR session refresh middleware (equivalent to Next.js Supabase middleware/proxy).
@@ -309,10 +325,23 @@ export const supabaseSessionRefreshMiddleware = async (
   res: Response,
   next: NextFunction
 ) => {
+  // In non-production dev mode (e.g. AI Studio preview behind nginx's 4KB header buffer),
+  // skip SSR cookie refresh on HTML page navigations so GET / never emits oversized
+  // Set-Cookie headers. The browser Supabase client refreshes sessions client-side and
+  // Vercel production behavior remains completely unchanged.
+  if (
+    process.env.NODE_ENV !== 'production' &&
+    process.env.VERCEL !== '1' &&
+    !req.path.startsWith('/api/')
+  ) {
+    return next();
+  }
+
   if (
     !isSupabaseConfigured() ||
     STATIC_ASSET_REGEX.test(req.path) ||
     req.path.startsWith('/@') ||
+    req.path.startsWith('/src/') ||
     req.path.startsWith('/node_modules/') ||
     req.path.startsWith('/auth/') ||
     req.path === '/api/health' ||

@@ -64,12 +64,16 @@ function toAuthUser(user: User | null): AuthUser | null {
     (typeof meta.full_name === 'string' && meta.full_name.trim()) ||
     (typeof meta.name === 'string' && meta.name.trim()) ||
     null;
+  const rawIdentities = Array.isArray(user.identities) ? user.identities : [];
+  const googleIdentity = rawIdentities.find((id) => id.provider === 'google');
+  const googleIdentityData = (googleIdentity?.identity_data || {}) as Record<string, unknown>;
   const photoURL =
     (typeof meta.avatar_url === 'string' && meta.avatar_url.trim()) ||
     (typeof meta.picture === 'string' && meta.picture.trim()) ||
+    (typeof googleIdentityData.avatar_url === 'string' && googleIdentityData.avatar_url.trim()) ||
+    (typeof googleIdentityData.picture === 'string' && googleIdentityData.picture.trim()) ||
     null;
 
-  const rawIdentities = Array.isArray(user.identities) ? user.identities : [];
   const identities: LinkedIdentityInfo[] = rawIdentities.map((id) => {
     const idData = (id.identity_data || {}) as Record<string, unknown>;
     return {

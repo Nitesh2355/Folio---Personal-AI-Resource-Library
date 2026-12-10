@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
+  CircleUserRound,
   Folder,
   Home,
   LogOut,
@@ -109,6 +110,7 @@ const AppContent: React.FC = () => {
   const [presetCategoryId, setPresetCategoryId] = useState<number | null>(null);
   const [detailResource, setDetailResource] = useState<ResourceDTO | null>(null);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
@@ -706,6 +708,9 @@ const AppContent: React.FC = () => {
 
   const displayName =
     profile?.displayName || user.displayName || user.email?.split('@')[0] || 'User';
+  const avatarUrl =
+    user.photoURL || (profile && profile.id === user.id ? profile.avatarUrl : null) || null;
+  const showHeaderAvatar = Boolean(avatarUrl && failedAvatarUrl !== avatarUrl);
   const initials = displayName
     .split(/\s+/)
     .map((p) => p[0])
@@ -918,20 +923,37 @@ const AppContent: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleNavClick('settings')}
-                aria-label="Settings"
+                aria-label="Profile"
+                title="Profile"
+                aria-current={activeNav === 'settings' ? 'page' : undefined}
                 className={`h-10 w-10 flex items-center justify-center rounded-xl transition-colors cursor-pointer ${
                   activeNav === 'settings'
                     ? 'bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-400'
                     : 'text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-[#191D28]'
                 }`}
               >
-                <SettingsIcon className="w-4.5 h-4.5" />
+                {showHeaderAvatar && avatarUrl ? (
+                  <img
+                    key={`${user.id}:${avatarUrl}`}
+                    src={avatarUrl}
+                    alt={displayName}
+                    referrerPolicy="no-referrer"
+                    onError={() => setFailedAvatarUrl(avatarUrl)}
+                    className={`w-7 h-7 rounded-full object-cover shrink-0 transition-all ${
+                      activeNav === 'settings'
+                        ? 'ring-2 ring-violet-600 dark:ring-violet-400'
+                        : 'ring-1 ring-neutral-200/90 dark:ring-[#2E3446]'
+                    }`}
+                  />
+                ) : (
+                  <CircleUserRound className="w-[19px] h-[19px]" />
+                )}
               </button>
             </div>
           </header>
 
           {/* Active Workspace View */}
-          <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-32 md:py-8 min-w-0">
+          <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-[calc(8rem+env(safe-area-inset-bottom))] md:pt-8 md:pb-8 min-w-0">
             {overviewError && activeNav === 'home' && (
               <div
                 role="alert"
@@ -1043,117 +1065,119 @@ const AppContent: React.FC = () => {
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pointer-events-none"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 w-full rounded-t-[24px] folio-glass-dock pb-[max(0.25rem,env(safe-area-inset-bottom))]"
       >
-        <div className="relative max-w-md mx-auto h-[68px] pointer-events-auto">
-          {/* Curved notched bar backdrop (3-piece seamless SVG + rounded wings) */}
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 flex items-stretch drop-shadow-[0_10px_28px_rgba(15,23,42,0.12)] dark:drop-shadow-[0_14px_32px_rgba(0,0,0,0.65)]"
+        {/* 5-column interactive navigation row */}
+        <div className="relative grid grid-cols-5 items-end w-full max-w-xl mx-auto h-[66px] px-1">
+          <button
+            type="button"
+            aria-current={activeNav === 'home' ? 'page' : undefined}
+            onClick={() => handleNavClick('home')}
+            className={`flex flex-col items-center justify-end gap-1.5 h-full min-w-0 pb-2.5 rounded-xl transition-colors cursor-pointer ${
+              activeNav === 'home'
+                ? 'text-violet-600 dark:text-violet-400'
+                : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'
+            }`}
           >
-            <div className="flex-1 h-full rounded-l-[22px] bg-white dark:bg-[#13151E] border border-r-0 border-neutral-200/95 dark:border-[#252938]" />
-            <svg
-              width="104"
-              height="68"
-              viewBox="0 0 104 68"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              className="w-[104px] h-[68px] shrink-0 overflow-visible"
-              shapeRendering="geometricPrecision"
-            >
-              <path
-                d="M -1 0.5 L 6 0.5 C 15 0.5 19.3 10 22.09 15.95 A 33 33 0 0 0 81.91 15.95 C 84.7 10 89 0.5 98 0.5 L 105 0.5 L 105 67.5 L -1 67.5 Z"
-                className="fill-white dark:fill-[#13151E]"
-              />
-              <path
-                d="M 0 0.5 L 6 0.5 C 15 0.5 19.3 10 22.09 15.95 A 33 33 0 0 0 81.91 15.95 C 84.7 10 89 0.5 98 0.5 L 104 0.5"
-                strokeWidth="1"
-                className="stroke-neutral-200/95 dark:stroke-[#252938]"
-              />
-              <path
-                d="M 0 67.5 L 104 67.5"
-                strokeWidth="1"
-                className="stroke-neutral-200/95 dark:stroke-[#252938]"
-              />
-            </svg>
-            <div className="flex-1 h-full rounded-r-[22px] bg-white dark:bg-[#13151E] border border-l-0 border-neutral-200/95 dark:border-[#252938]" />
-          </div>
+            {activeNav === 'home' ? (
+              <svg
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                className="w-[21px] h-[21px] shrink-0"
+              >
+                <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2h-3.8v-7.5a1.2 1.2 0 0 0-1.2-1.2h-4a1.2 1.2 0 0 0-1.2 1.2V21H5a2 2 0 0 1-2-2z" />
+              </svg>
+            ) : (
+              <Home className="w-[21px] h-[21px] stroke-[1.9] shrink-0" />
+            )}
+            <span className="text-[11px] font-medium leading-none truncate max-w-full">
+              Home
+            </span>
+          </button>
 
-          {/* 5-column interactive navigation row */}
-          <div className="relative z-10 grid grid-cols-5 items-end h-full px-1.5">
-            <button
-              type="button"
-              aria-current={activeNav === 'home' ? 'page' : undefined}
-              onClick={() => handleNavClick('home')}
-              className={`flex flex-col items-center justify-end gap-1.5 h-full pb-2.5 rounded-xl transition-colors cursor-pointer ${
-                activeNav === 'home'
-                  ? 'text-violet-600 dark:text-violet-400'
-                  : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'
+          <button
+            type="button"
+            aria-current={activeNav === 'resources' ? 'page' : undefined}
+            onClick={() => handleNavClick('resources')}
+            className={`flex flex-col items-center justify-end gap-1.5 h-full min-w-0 pb-2.5 rounded-xl transition-colors cursor-pointer ${
+              activeNav === 'resources'
+                ? 'text-violet-600 dark:text-violet-400'
+                : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'
+            }`}
+          >
+            <Bookmark
+              className={`w-[21px] h-[21px] stroke-[1.9] shrink-0 ${
+                activeNav === 'resources' ? 'fill-current' : ''
               }`}
-            >
-              <Home className="w-[21px] h-[21px] stroke-[1.9]" />
-              <span className="text-[11px] font-medium leading-none">Home</span>
-            </button>
+            />
+            <span className="text-[11px] font-medium leading-none truncate max-w-full">
+              Library
+            </span>
+          </button>
 
-            <button
-              type="button"
-              aria-current={activeNav === 'resources' ? 'page' : undefined}
-              onClick={() => handleNavClick('resources')}
-              className={`flex flex-col items-center justify-end gap-1.5 h-full pb-2.5 rounded-xl transition-colors cursor-pointer ${
-                activeNav === 'resources'
-                  ? 'text-violet-600 dark:text-violet-400'
-                  : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'
-              }`}
-            >
-              <Bookmark className="w-[21px] h-[21px] stroke-[1.9]" />
-              <span className="text-[11px] font-medium leading-none">Library</span>
-            </button>
-
-            {/* Center floating circular Add FAB */}
-            <button
-              type="button"
-              onClick={() =>
-                handleOpenAddResource(activeNav === 'categories' ? activeCategoryId : null)
-              }
-              aria-label="Add resource"
-              className="group relative flex flex-col items-center justify-end h-full pb-2.5 cursor-pointer focus-visible:outline-none"
-            >
-              <span className="absolute -top-[25px] left-1/2 -translate-x-1/2 w-[54px] h-[54px] rounded-full bg-gradient-to-b from-[#9B30FF] to-[#7C22F5] group-hover:from-[#A645FF] group-hover:to-[#842BFF] group-active:scale-95 text-white shadow-[0_0_26px_rgba(147,51,234,0.58),0_8px_18px_-4px_rgba(124,58,237,0.6)] ring-1 ring-white/20 flex items-center justify-center transition-all duration-150 group-focus-visible:ring-2 group-focus-visible:ring-violet-400 group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-white dark:group-focus-visible:ring-offset-[#13151E]">
-                <Plus className="w-6 h-6 stroke-[2.25]" />
+          {/* Center elevated circular Add button */}
+          <button
+            type="button"
+            onClick={() =>
+              handleOpenAddResource(activeNav === 'categories' ? activeCategoryId : null)
+            }
+            aria-label="Add resource"
+            className="group relative flex flex-col items-center justify-end h-full min-w-0 pb-2.5 cursor-pointer focus-visible:outline-none"
+          >
+            <span className="absolute -top-[33px] left-1/2 -translate-x-1/2 w-[66px] h-[66px] p-[4px] rounded-full folio-glass-fab-ring flex items-center justify-center transition-transform duration-150 group-active:scale-95 group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-violet-400">
+              <span className="w-full h-full rounded-full bg-gradient-to-b from-[#9B30FF] to-[#7C22F5] group-hover:from-[#A645FF] group-hover:to-[#842BFF] text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.34),0_0_20px_rgba(147,51,234,0.5),0_6px_16px_-3px_rgba(124,58,237,0.52)] flex items-center justify-center transition-colors duration-150">
+                <Plus className="w-6 h-6 stroke-[2.35]" />
               </span>
-              <span className="text-[11px] font-medium leading-none text-neutral-500 dark:text-neutral-400 group-hover:text-neutral-800 dark:group-hover:text-neutral-200 transition-colors">
-                Add
-              </span>
-            </button>
+            </span>
+            <span className="text-[11px] font-medium leading-none text-neutral-500 dark:text-neutral-400 group-hover:text-neutral-800 dark:group-hover:text-neutral-200 transition-colors">
+              Add
+            </span>
+          </button>
 
-            <button
-              type="button"
-              aria-current={activeNav === 'categories' ? 'page' : undefined}
-              onClick={() => handleNavClick('categories')}
-              className={`flex flex-col items-center justify-end gap-1.5 h-full pb-2.5 rounded-xl transition-colors cursor-pointer ${
-                activeNav === 'categories'
-                  ? 'text-violet-600 dark:text-violet-400'
-                  : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'
+          <button
+            type="button"
+            aria-current={activeNav === 'categories' ? 'page' : undefined}
+            onClick={() => handleNavClick('categories')}
+            className={`flex flex-col items-center justify-end gap-1.5 h-full min-w-0 pb-2.5 rounded-xl transition-colors cursor-pointer ${
+              activeNav === 'categories'
+                ? 'text-violet-600 dark:text-violet-400'
+                : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'
+            }`}
+          >
+            <Folder
+              className={`w-[21px] h-[21px] stroke-[1.9] shrink-0 ${
+                activeNav === 'categories' ? 'fill-current' : ''
               }`}
-            >
-              <Folder className="w-[21px] h-[21px] stroke-[1.9]" />
-              <span className="text-[11px] font-medium leading-none">Categories</span>
-            </button>
+            />
+            <span className="text-[11px] font-medium leading-none truncate max-w-full">
+              Categories
+            </span>
+          </button>
 
-            <button
-              type="button"
-              aria-current={activeNav === 'favourites' ? 'page' : undefined}
-              onClick={() => handleNavClick('favourites')}
-              className={`flex flex-col items-center justify-end gap-1.5 h-full pb-2.5 rounded-xl transition-colors cursor-pointer ${
-                activeNav === 'favourites'
-                  ? 'text-violet-600 dark:text-violet-400'
-                  : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'
+          <button
+            type="button"
+            aria-current={activeNav === 'favourites' ? 'page' : undefined}
+            onClick={() => handleNavClick('favourites')}
+            className={`flex flex-col items-center justify-end gap-1.5 h-full min-w-0 pb-2.5 rounded-xl transition-colors cursor-pointer ${
+              activeNav === 'favourites'
+                ? 'text-violet-600 dark:text-violet-400'
+                : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'
+            }`}
+          >
+            <Star
+              className={`w-[21px] h-[21px] stroke-[1.9] shrink-0 ${
+                activeNav === 'favourites' ? 'fill-current' : ''
               }`}
-            >
-              <Star className="w-[21px] h-[21px] stroke-[1.9]" />
-              <span className="text-[11px] font-medium leading-none">Favourites</span>
-            </button>
-          </div>
+            />
+            <span className="text-[11px] font-medium leading-none truncate max-w-full">
+              Favourites
+            </span>
+          </button>
         </div>
       </nav>
 
