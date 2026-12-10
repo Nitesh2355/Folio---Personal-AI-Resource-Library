@@ -1201,8 +1201,17 @@ export class ErrorOverlay extends HTMLElement {}
     const publicPath = path.resolve(__dirname, 'public');
     const distPath = path.resolve(__dirname, 'dist');
     const staticRoot = fs.existsSync(path.join(publicPath, 'index.html')) ? publicPath : distPath;
-    app.use(express.static(staticRoot));
+    app.use(
+      express.static(staticRoot, {
+        setHeaders(res, filePath) {
+          if (/(?:index\.html|sw\.js|registerSW\.js|manifest\.webmanifest)$/i.test(filePath)) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          }
+        },
+      })
+    );
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.sendFile(path.join(staticRoot, 'index.html'));
     });
 
