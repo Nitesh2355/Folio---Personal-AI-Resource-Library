@@ -1065,7 +1065,7 @@ const AppContent: React.FC = () => {
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 w-full rounded-t-[24px] folio-glass-dock pb-[max(0.25rem,env(safe-area-inset-bottom))]"
+        className="md:hidden fixed inset-x-0 z-30 w-full rounded-t-[24px] folio-glass-dock"
       >
         {/* 5-column interactive navigation row */}
         <div className="relative grid grid-cols-5 items-end w-full max-w-xl mx-auto h-[66px] px-1">

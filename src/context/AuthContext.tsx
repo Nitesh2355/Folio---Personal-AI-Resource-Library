@@ -315,7 +315,11 @@ function applyThemeToDom(pref: ThemePreference): 'light' | 'dark' {
   }
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    metaTheme.setAttribute('content', resolved === 'dark' ? '#0B0C0F' : '#6D28D9');
+    metaTheme.setAttribute('content', resolved === 'dark' ? '#12111F' : '#F8F9FB');
+  }
+  const metaStatusBar = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+  if (metaStatusBar) {
+    metaStatusBar.setAttribute('content', resolved === 'dark' ? 'black-translucent' : 'default');
   }
   return resolved;
 }
