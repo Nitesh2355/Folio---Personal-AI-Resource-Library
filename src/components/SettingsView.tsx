@@ -823,6 +823,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
       </section>
+
+      <footer className="pt-2 pb-1 text-center text-xs text-neutral-500 dark:text-neutral-400">
+        Crafted with <span aria-label="love">❤️</span> by{' '}
+        <span className="font-medium text-neutral-700 dark:text-neutral-300">Nitesh</span>
+      </footer>
     </div>
   );
 };
