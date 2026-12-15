@@ -12,6 +12,21 @@ import { clearOfflineSnapshot } from '../lib/offlineCache';
 import { logSafeAuthDiagnostic, type AuthLogMethod } from '../shared/authDiagnosticsLog';
 import type { ThemePreference, UserProfileDTO } from '../shared/types';
 
+const AUTH_BOOT_TIMEOUT_MS = 15000;
+
+function withAuthBootTimeout<T>(operation: Promise<T>, label: string): Promise<T> {
+  let timeoutId: ReturnType<typeof setTimeout>;
+  return Promise.race([
+    operation,
+    new Promise<T>((_, reject) => {
+      timeoutId = setTimeout(
+        () => reject(new Error(`Folio authentication startup timed out while ${label}. Please check your connection and retry.`)),
+        AUTH_BOOT_TIMEOUT_MS
+      );
+    }),
+  ]).finally(() => clearTimeout(timeoutId));
+}
+
 export class AuthActionError extends Error {
   code: string;
   suggestedEmail?: string;
@@ -434,7 +449,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       // Confirm the session actually persisted in our browser cookie/fallback store
-      const { data: storedData } = await supabase.auth.getSession();
+      const { data: storedData } = await withAuthBootTimeout(supabase.auth.getSession(), 'restoring your session');
       const persistedSession = Boolean(storedData.session?.access_token);
 
       // Fetch fresh user profile/identities using verified access token
@@ -530,7 +545,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       report.redirectUrl = resolvedRedirect.url;
       report.redirectUrlValid = resolvedRedirect.valid;
 
-      const supabase = await getSupabaseClient();
+      const supabase = await withAuthBootTimeout(getSupabaseClient(), 'connecting to Supabase');
       const { error: sessionErr } = await supabase.auth.getSession();
       if (sessionErr) {
         report.issues.push(`Supabase session check returned an error: ${sessionErr.message}`);
@@ -618,10 +633,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const tokenHash = urlParams.get('token_hash')?.trim();
         const rawType = (urlParams.get('type') || 'email').trim().toLowerCase() as EmailOtpType;
         if (tokenHash && window.location.pathname !== '/auth/verify') {
-          const res = await supabase.auth.verifyOtp({
+          const res = await withAuthBootTimeout(supabase.auth.verifyOtp({
             token_hash: tokenHash,
             type: rawType,
-          });
+          }), 'verifying your sign-in link');
           if (res.error && active) {
             logSafeAuthDiagnostic({
               method: 'email_verify',
@@ -665,12 +680,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (code) {
           let exchangeErr: Error | null = null;
           if (!session) {
-            const res = await supabase.auth.exchangeCodeForSession(code);
+            const res = await withAuthBootTimeout(supabase.auth.exchangeCodeForSession(code), 'completing Google sign-in');
             exchangeErr = res.error;
             if (exchangeErr && active) {
               setOAuthError(mapFriendlyAuthMessage(exchangeErr.message));
             } else {
-              session = res.data.session ?? (await supabase.auth.getSession()).data.session;
+              session = res.data.session ?? (await withAuthBootTimeout(supabase.auth.getSession(), 'restoring your signed-in session')).data.session;
             }
           }
           urlParams.delete('code');
@@ -691,12 +706,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // check whether the server holds a verified Supabase SSR session and hydrate cleanly.
         if (!session) {
           try {
-            const syncRes = await fetch('/api/auth/session', {
+            const syncRes = await withAuthBootTimeout(fetch('/api/auth/session', {
               method: 'GET',
               headers: authRequestHeaders(false),
               cache: 'no-store',
               credentials: 'same-origin',
-            });
+            }), 'checking the server session');
             if (syncRes.ok) {
               const syncData = (await syncRes.json().catch(() => ({}))) as {
                 authenticated?: boolean;
@@ -704,10 +719,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 refreshToken?: string;
               };
               if (syncData.authenticated && syncData.accessToken && syncData.refreshToken) {
-                const { data: hydrated } = await supabase.auth.setSession({
+                const { data: hydrated } = await withAuthBootTimeout(supabase.auth.setSession({
                   access_token: syncData.accessToken,
                   refresh_token: syncData.refreshToken,
-                });
+                }), 'restoring the server session');
                 if (hydrated.session) {
                   session = hydrated.session;
                 }
