@@ -449,7 +449,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       // Confirm the session actually persisted in our browser cookie/fallback store
-      const { data: storedData } = await withAuthBootTimeout(supabase.auth.getSession(), 'restoring your session');
+      const { data: storedData } = await supabase.auth.getSession();
       const persistedSession = Boolean(storedData.session?.access_token);
 
       // Fetch fresh user profile/identities using verified access token
@@ -545,7 +545,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       report.redirectUrl = resolvedRedirect.url;
       report.redirectUrlValid = resolvedRedirect.valid;
 
-      const supabase = await withAuthBootTimeout(getSupabaseClient(), 'connecting to Supabase');
+      const supabase = await getSupabaseClient();
       const { error: sessionErr } = await supabase.auth.getSession();
       if (sessionErr) {
         report.issues.push(`Supabase session check returned an error: ${sessionErr.message}`);
@@ -619,14 +619,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const init = async () => {
       try {
-        const supabase = await getSupabaseClient();
+        const supabase = await withAuthBootTimeout(getSupabaseClient(), 'connecting to Supabase');
         if (!active) return;
         supabaseRef.current = supabase;
         setConfigError(null);
 
         let {
           data: { session },
-        } = await supabase.auth.getSession();
+        } = await withAuthBootTimeout(supabase.auth.getSession(), 'restoring your session');
 
         // Fallback: if token_hash arrived on '/' directly, verify via verifyOtp (cross-device safe)
         const urlParams = new URLSearchParams(window.location.search);
