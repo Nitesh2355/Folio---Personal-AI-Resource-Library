@@ -15,16 +15,23 @@ import type { ThemePreference, UserProfileDTO } from '../shared/types';
 const AUTH_BOOT_TIMEOUT_MS = 15000;
 
 function withAuthBootTimeout<T>(operation: Promise<T>, label: string): Promise<T> {
-  let timeoutId: ReturnType<typeof setTimeout>;
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
     operation,
     new Promise<T>((_, reject) => {
       timeoutId = setTimeout(
-        () => reject(new Error(`Folio authentication startup timed out while ${label}. Please check your connection and retry.`)),
+        () =>
+          reject(
+            new Error(
+              `Folio authentication startup timed out while ${label}. Please check your connection and retry.`
+            )
+          ),
         AUTH_BOOT_TIMEOUT_MS
       );
     }),
-  ]).finally(() => clearTimeout(timeoutId));
+  ]).finally(() => {
+    if (timeoutId) clearTimeout(timeoutId);
+  });
 }
 
 export class AuthActionError extends Error {
