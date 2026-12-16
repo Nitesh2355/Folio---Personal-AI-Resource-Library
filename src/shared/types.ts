@@ -34,7 +34,7 @@ export const DEFAULT_CATEGORIES: { name: string; description: string }[] = [
   { name: 'Other', description: 'General bookmarks and uncategorized links' },
 ];
 
-export type AIProviderId = 'gemini' | 'openai' | 'nvidia';
+export type AIProviderId = 'gemini' | 'openai' | 'other';
 
 export interface AIModelOption {
   id: string;
@@ -110,24 +110,13 @@ export const AI_PROVIDERS: Record<AIProviderId, AIProviderInfo> = {
       },
     ],
   },
-  nvidia: {
-    id: 'nvidia',
-    name: 'NVIDIA NIM',
-    keyPrefixHint: 'nvapi-...',
-    docsUrl: 'https://build.nvidia.com/',
+  other: {
+    id: 'other',
+    name: 'Other provider',
+    keyPrefixHint: 'API key',
+    docsUrl: 'https://openrouter.ai/keys',
     embeddingModel: '',
-    models: [
-      {
-        id: 'nvidia/nemotron-3.5-lightning-30b-a3b',
-        label: 'NVIDIA Nemotron 3.5 Lightning 30B',
-        description: 'Fast reasoning and structured responses via NVIDIA NIM',
-      },
-      {
-        id: 'nvidia/llama-3.3-nemotron-super-49b-v1.5',
-        label: 'NVIDIA Llama 3.3 Nemotron Super 49B',
-        description: 'Higher-capability reasoning for library discovery',
-      },
-    ],
+    models: [],
   },
 };
 
@@ -215,6 +204,7 @@ export interface AISettingsDTO {
   keyHint: string | null;
   useWorkspaceKey: boolean;
   workspaceKeyAvailable: boolean;
+  baseUrl: string | null;
   encryptionConfigured: boolean;
   indexedCount: number;
   totalResourceCount: number;
