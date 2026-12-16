@@ -3,17 +3,17 @@ import { AI_PROVIDERS, type AIProviderId } from '../../shared/types.ts';
 import { decryptApiKey } from '../crypto.ts';
 import { GeminiProvider } from './geminiProvider.ts';
 import { OpenAIProvider } from './openaiProvider.ts';
-import { NVIDIAProvider } from './nvidiaProvider.ts';
+import { OtherProvider } from './otherProvider.ts';
 import type { AIProviderAdapter } from './types.ts';
 
 const providers: Record<AIProviderId, AIProviderAdapter> = {
   gemini: new GeminiProvider(),
   openai: new OpenAIProvider(),
-  nvidia: new NVIDIAProvider(),
+  other: new OtherProvider(),
 };
 
-export function getAIProvider(providerId: AIProviderId): AIProviderAdapter {
-  const adapter = providers[providerId];
+export function getAIProvider(providerId: AIProviderId, baseUrl?: string): AIProviderAdapter {
+  const adapter = providerId === 'other' ? new OtherProvider(baseUrl) : providers[providerId];
   if (!adapter) {
     throw new Error(`Unsupported AI provider: ${providerId}`);
   }
@@ -39,7 +39,7 @@ export async function resolveUserAIConfig(
 ): Promise<ResolvedAIConfig | null> {
   const { data: setting, error } = await supabase
     .from('ai_settings')
-    .select('provider, selected_model, encrypted_api_key, use_workspace_key')
+    .select('provider, selected_model, encrypted_api_key, use_workspace_key, base_url')
     .eq('user_id', userId)
     .maybeSingle();
 
@@ -47,7 +47,7 @@ export async function resolveUserAIConfig(
     return null;
   }
 
-  const providerId: AIProviderId = setting.provider === 'openai' || setting.provider === 'nvidia' ? setting.provider : 'gemini';
+  const providerId: AIProviderId = setting.provider === 'openai' || setting.provider === 'other' ? setting.provider : 'gemini';
   const providerMeta = AI_PROVIDERS[providerId];
   const model = providerMeta.models.some((m) => m.id === setting.selected_model)
     ? setting.selected_model
@@ -60,7 +60,7 @@ export async function resolveUserAIConfig(
         provider: providerId,
         model,
         apiKey: decrypted,
-        adapter: getAIProvider(providerId),
+        adapter: getAIProvider(providerId, setting.base_url || undefined),
         source: 'byok',
       };
     }
