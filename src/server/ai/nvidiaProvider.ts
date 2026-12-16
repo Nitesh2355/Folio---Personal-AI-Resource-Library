@@ -241,7 +241,7 @@ export class NVIDIAProvider implements AIProviderAdapter {
   }
 }
 
-function sanitizeOpenAIError(message: string): string {
+function sanitizeNVIDIAError(message: string): string {
   if (/invalid_api_key|Incorrect API key|401/i.test(message)) {
     return 'API key was rejected by NVIDIA NIM. Check that the key is valid and active.';
   }
@@ -249,7 +249,7 @@ function sanitizeOpenAIError(message: string): string {
     return 'NVIDIA NIM rate limit or quota reached for this key.';
   }
   if (/model_not_found|404/i.test(message)) {
-    return 'Selected NVIDIA model is not available on this account. Try GPT-4o mini.';
+    return 'Selected NVIDIA model is not available on this account. Try another NVIDIA NIM model.';
   }
   return 'Could not reach NVIDIA NIM. Please verify your API key and selected model.';
 }
