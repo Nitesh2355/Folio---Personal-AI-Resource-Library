@@ -81,6 +81,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [aiUsage, setAiUsage] = useState<AIUsageDTO | null>(null);
   const [loadingUsage, setLoadingUsage] = useState(false);
   const [usageError, setUsageError] = useState<string | null>(null);
+  const [usageRefreshKey, setUsageRefreshKey] = useState(0);
 
   // Data & Privacy
   const [exporting, setExporting] = useState<'json' | 'csv' | null>(null);
@@ -116,7 +117,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       })
       .finally(() => { if (active) setLoadingUsage(false); });
     return () => { active = false; };
-  }, [aiTab]);
+  }, [aiTab, usageRefreshKey]);
 
   const handleProviderChange = (nextProvider: AIProviderId) => {
     setProvider(nextProvider);
@@ -755,11 +756,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">API usage</h3>
                 <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">Your recorded AI requests over the last 30 days.</p>
               </div>
-              <Button variant="secondary" size="sm" onClick={() => {
-                setAiUsage(null);
-                setAiTab('keys');
-                window.setTimeout(() => setAiTab('usage'), 0);
-              }} disabled={loadingUsage}>
+              <Button variant="secondary" size="sm" onClick={() => setUsageRefreshKey((value) => value + 1)} disabled={loadingUsage}>
                 <RefreshCw className={`w-3.5 h-3.5 ${loadingUsage ? 'animate-spin' : ''}`} />
                 Refresh
               </Button>
