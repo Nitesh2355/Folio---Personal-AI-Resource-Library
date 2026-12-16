@@ -2,6 +2,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
   AIProviderId,
   AISettingsDTO,
+  AIUsageDTO,
+  AIUsageEventDTO,
+  AIUsageGroupDTO,
   AttachmentDTO,
   CategoryDTO,
   ResourceDTO,
@@ -901,6 +904,70 @@ export async function searchByVectorSimilarity(
   } catch (error) {
     console.error('Vector similarity search failed, falling back to keyword search:', error);
     return [];
+  }
+}
+
+
+export async function getAIUsageDTO(
+  supabase: SupabaseClient,
+  userId: string
+): Promise<AIUsageDTO> {
+  try {
+    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const { data, error } = await supabase
+      .from('ai_usage_events')
+      .select('id, provider, model, action, status, duration_ms, created_at')
+      .eq('user_id', userId)
+      .gte('created_at', since)
+      .order('created_at', { ascending: false })
+      .limit(1000);
+    if (error) throw error;
+
+    const events: AIUsageEventDTO[] = (data ?? []).map((row) => ({
+      id: Number(row.id),
+      provider: row.provider as AIProviderId,
+      model: String(row.model),
+      action: row.action as AIUsageEventDTO['action'],
+      status: row.status as AIUsageEventDTO['status'],
+      durationMs: Number(row.duration_ms ?? 0),
+      createdAt: String(row.created_at),
+    }));
+
+    const aggregate = (keyFor: (event: AIUsageEventDTO) => string) => {
+      const groups = new Map<string, AIUsageGroupDTO>();
+      for (const event of events) {
+        const key = keyFor(event);
+        const group = groups.get(key) ?? {
+          provider: event.provider,
+          ...(key.includes('::') ? { model: event.model } : {}),
+          requests: 0,
+          successes: 0,
+          failures: 0,
+          lastUsed: event.createdAt,
+        };
+        group.requests++;
+        if (event.status === 'success') group.successes++;
+        else group.failures++;
+        if (!group.lastUsed || event.createdAt > group.lastUsed) group.lastUsed = event.createdAt;
+        groups.set(key, group);
+      }
+      return [...groups.values()].sort((a, b) => b.requests - a.requests);
+    };
+
+    const successfulRequests = events.filter((event) => event.status === 'success').length;
+    const failedRequests = events.length - successfulRequests;
+    return {
+      rangeDays: 30,
+      totalRequests: events.length,
+      successfulRequests,
+      failedRequests,
+      successRate: events.length ? Math.round((successfulRequests / events.length) * 100) : 0,
+      byProvider: aggregate((event) => event.provider),
+      byModel: aggregate((event) => `${event.provider}::${event.model}`),
+      recent: events.slice(0, 25),
+    };
+  } catch (error) {
+    dbError('load AI usage', error);
   }
 }
 
