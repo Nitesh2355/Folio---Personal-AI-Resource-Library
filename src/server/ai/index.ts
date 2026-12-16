@@ -51,7 +51,7 @@ export async function resolveUserAIConfig(
   const providerMeta = AI_PROVIDERS[providerId];
   const model = providerMeta.models.some((m) => m.id === setting.selected_model)
     ? setting.selected_model
-    : providerMeta.models[0].id;
+    : providerMeta.models[0]?.id || setting.selected_model;
 
   if (setting.encrypted_api_key) {
     const decrypted = decryptApiKey(setting.encrypted_api_key);
