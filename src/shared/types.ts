@@ -34,7 +34,7 @@ export const DEFAULT_CATEGORIES: { name: string; description: string }[] = [
   { name: 'Other', description: 'General bookmarks and uncategorized links' },
 ];
 
-export type AIProviderId = 'gemini' | 'openai';
+export type AIProviderId = 'gemini' | 'openai' | 'nvidia';
 
 export interface AIModelOption {
   id: string;
@@ -107,6 +107,25 @@ export const AI_PROVIDERS: Record<AIProviderId, AIProviderInfo> = {
         id: 'gpt-4.1',
         label: 'GPT-4.1',
         description: 'Flagship precision for complex queries',
+      },
+    ],
+  },
+  nvidia: {
+    id: 'nvidia',
+    name: 'NVIDIA NIM',
+    keyPrefixHint: 'nvapi-...',
+    docsUrl: 'https://build.nvidia.com/',
+    embeddingModel: '',
+    models: [
+      {
+        id: 'nvidia/nemotron-3.5-lightning-30b-a3b',
+        label: 'NVIDIA Nemotron 3.5 Lightning 30B',
+        description: 'Fast reasoning and structured responses via NVIDIA NIM',
+      },
+      {
+        id: 'nvidia/llama-3.3-nemotron-super-49b-v1.5',
+        label: 'NVIDIA Llama 3.3 Nemotron Super 49B',
+        description: 'Higher-capability reasoning for library discovery',
       },
     ],
   },
