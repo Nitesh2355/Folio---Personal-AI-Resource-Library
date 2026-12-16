@@ -18,17 +18,19 @@ export async function trackAIUsage<T>(
     throw error;
   } finally {
     const durationMs = Math.max(0, Date.now() - startedAt);
-    const { error } = await supabase.from('ai_usage_events').insert({
-      user_id: userId,
-      provider: details.provider,
-      model: details.model,
-      action: details.action,
-      status,
-      duration_ms: durationMs,
-    });
-    if (error) {
+    try {
+      const { error } = await supabase.from('ai_usage_events').insert({
+        user_id: userId,
+        provider: details.provider,
+        model: details.model,
+        action: details.action,
+        status,
+        duration_ms: durationMs,
+      });
+      if (error) console.warn('Could not record AI usage event:', error.message);
+    } catch (error) {
       // Usage telemetry must never break the user's AI workflow.
-      console.warn('Could not record AI usage event:', error.message);
+      console.warn('Could not record AI usage event:', error);
     }
   }
 }
