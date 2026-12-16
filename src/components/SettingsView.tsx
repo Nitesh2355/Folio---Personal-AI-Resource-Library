@@ -66,6 +66,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     aiSettings?.selectedModel || AI_PROVIDERS.gemini.models[0].id
   );
   const [apiKeyInput, setApiKeyInput] = useState('');
+  const [otherBaseUrl, setOtherBaseUrl] = useState(aiSettings?.baseUrl || 'https://openrouter.ai/api/v1');
   const [useWorkspaceKey, setUseWorkspaceKey] = useState(Boolean(aiSettings?.useWorkspaceKey));
   const [savingAI, setSavingAI] = useState(false);
   const [testingAI, setTestingAI] = useState(false);
@@ -91,11 +92,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setProvider(aiSettings.provider);
     setSelectedModel(aiSettings.selectedModel);
     setUseWorkspaceKey(aiSettings.useWorkspaceKey);
+    setOtherBaseUrl(aiSettings.baseUrl || 'https://openrouter.ai/api/v1');
   }, [aiSettings]);
 
   const handleProviderChange = (nextProvider: AIProviderId) => {
     setProvider(nextProvider);
-    setSelectedModel(AI_PROVIDERS[nextProvider].models[0].id);
+    setSelectedModel(AI_PROVIDERS[nextProvider].models[0]?.id || '');
+    if (nextProvider === 'other') setOtherBaseUrl('https://openrouter.ai/api/v1');
     setApiKeyInput('');
     setTestResult(null);
     if (nextProvider !== 'gemini') {
@@ -168,6 +171,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         selectedModel,
         apiKey: apiKeyInput.trim() || undefined,
         useWorkspaceKey: provider === 'gemini' ? useWorkspaceKey : false,
+        baseUrl: provider === 'other' ? otherBaseUrl.trim() : undefined,
+        baseUrl: provider === 'other' ? otherBaseUrl.trim() : undefined,
       });
       onAISettingsUpdated(updated);
       setApiKeyInput('');
@@ -511,7 +516,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               AI Provider
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              {(['gemini', 'openai', 'nvidia'] as AIProviderId[]).map((pid) => {
+              {(['gemini', 'openai', 'other'] as AIProviderId[]).map((pid) => {
                 const active = provider === pid;
                 return (
                   <button
@@ -526,7 +531,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   >
                     <div className="text-xs font-semibold">{AI_PROVIDERS[pid].name}</div>
                     <div className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 font-mono">
-                      {AI_PROVIDERS[pid].models.length} models · embeddings
+                      {pid === 'other' ? 'NVIDIA · OpenRouter · more' : `${AI_PROVIDERS[pid].models.length} models · embeddings`}
                     </div>
                   </button>
                 );
@@ -534,23 +539,59 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
 
-          {/* Model Selector */}
-          <div>
-            <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
-              Preferred model
-            </label>
-            <Select
-              aria-label="Preferred AI model"
-              value={selectedModel}
-              onChange={(e) => setSelectedModel(e.target.value)}
-            >
-              {providerMeta.models.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label} - {m.description}
-                </option>
-              ))}
-            </Select>
-          </div>
+          {provider === 'other' ? (
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
+                  Other API provider
+                </label>
+                <Select
+                  aria-label="Other API provider"
+                  value={otherBaseUrl}
+                  onChange={(e) => setOtherBaseUrl(e.target.value)}
+                >
+                  <option value="https://integrate.api.nvidia.com/v1">NVIDIA NIM</option>
+                  <option value="https://openrouter.ai/api/v1">OpenRouter</option>
+                  <option value="https://api.groq.com/openai/v1">Groq</option>
+                  <option value="https://api.together.xyz/v1">Together AI</option>
+                  <option value="https://api.deepseek.com/v1">DeepSeek</option>
+                  <option value="">Custom OpenAI-compatible endpoint</option>
+                </Select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
+                  API Base URL
+                </label>
+                <Input value={otherBaseUrl} onChange={(e) => setOtherBaseUrl(e.target.value)} placeholder="https://provider.example.com/v1" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
+                  Model ID
+                </label>
+                <Input value={selectedModel} onChange={(e) => setSelectedModel(e.target.value)} placeholder="e.g. meta/llama-3.1-70b-instruct" />
+                <p className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
+                  Enter the exact model ID shown by your provider. NVIDIA NIM, OpenRouter, Groq, Together AI, DeepSeek and compatible APIs are supported.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
+                Preferred model
+              </label>
+              <Select
+                aria-label="Preferred AI model"
+                value={selectedModel}
+                onChange={(e) => setSelectedModel(e.target.value)}
+              >
+                {providerMeta.models.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label} - {m.description}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
 
           {/* API Key Input */}
           <div>
