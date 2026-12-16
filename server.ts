@@ -830,6 +830,8 @@ async function createServerApp() {
       });
     }
 
+    const settings = await getAISettingsDTO(req.supabase!, req.profile!.id);
+    const adapter = getAIProvider(provider, parsed.data.baseUrl || settings.baseUrl || undefined);
     const result = await adapter.testConnection(keyToTest, selectedModel);
     res.status(result.ok ? 200 : 400).json(result);
   });
