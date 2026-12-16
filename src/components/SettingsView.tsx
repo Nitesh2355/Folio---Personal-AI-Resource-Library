@@ -510,8 +510,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
               AI Provider
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {(['gemini', 'openai'] as AIProviderId[]).map((pid) => {
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {(['gemini', 'openai', 'nvidia'] as AIProviderId[]).map((pid) => {
                 const active = provider === pid;
                 return (
                   <button
