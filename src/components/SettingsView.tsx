@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
   Download,
+  BarChart3,
+  Activity,
   KeyRound,
   Lock,
   LogOut,
@@ -20,6 +22,7 @@ import {
   AI_PROVIDERS,
   type AIProviderId,
   type AISettingsDTO,
+  type AIUsageDTO,
   type ThemePreference,
 } from '../shared/types';
 import { Button, Input, PasswordInput, Select } from './ui/Primitives';
@@ -74,6 +77,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     null
   );
   const [reindexing, setReindexing] = useState(false);
+  const [aiTab, setAiTab] = useState<'keys' | 'usage'>('keys');
+  const [aiUsage, setAiUsage] = useState<AIUsageDTO | null>(null);
+  const [loadingUsage, setLoadingUsage] = useState(false);
+  const [usageError, setUsageError] = useState<string | null>(null);
 
   // Data & Privacy
   const [exporting, setExporting] = useState<'json' | 'csv' | null>(null);
@@ -95,6 +102,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setOtherBaseUrl(aiSettings.baseUrl || 'https://openrouter.ai/api/v1');
     setOtherBaseUrl(aiSettings.baseUrl || 'https://openrouter.ai/api/v1');
   }, [aiSettings]);
+
+
+  useEffect(() => {
+    if (aiTab !== 'usage') return;
+    let active = true;
+    setLoadingUsage(true);
+    setUsageError(null);
+    api.getAIUsage()
+      .then((data) => { if (active) setAiUsage(data); })
+      .catch((err) => {
+        if (active) setUsageError(err instanceof Error ? err.message : 'Could not load API usage.');
+      })
+      .finally(() => { if (active) setLoadingUsage(false); });
+    return () => { active = false; };
+  }, [aiTab]);
 
   const handleProviderChange = (nextProvider: AIProviderId) => {
     setProvider(nextProvider);
@@ -510,7 +532,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </span>
         </div>
 
-        <form onSubmit={handleSaveAI} className="p-5 space-y-4">
+
+        <div className="px-5 pt-4">
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-neutral-100 dark:bg-[#0E1017] p-1">
+            <button
+              type="button"
+              onClick={() => setAiTab('keys')}
+              className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-xs font-medium transition-colors ${aiTab === 'keys' ? 'bg-white text-violet-700 shadow-sm dark:bg-[#24202F] dark:text-violet-300' : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200'}`}
+            >
+              <KeyRound className="w-3.5 h-3.5" /> API Keys
+            </button>
+            <button
+              type="button"
+              onClick={() => setAiTab('usage')}
+              className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-xs font-medium transition-colors ${aiTab === 'usage' ? 'bg-white text-violet-700 shadow-sm dark:bg-[#24202F] dark:text-violet-300' : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200'}`}
+            >
+              <BarChart3 className="w-3.5 h-3.5" /> Usage
+            </button>
+          </div>
+        </div>
+
+        <form onSubmit={handleSaveAI} className={`p-5 space-y-4 ${aiTab === 'keys' ? '' : 'hidden'}`}>
           {/* Provider Selector */}
           <div>
             <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
@@ -705,8 +747,118 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </form>
 
+
+        {aiTab === 'usage' && (
+          <div className="p-5 space-y-5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">API usage</h3>
+                <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">Your recorded AI requests over the last 30 days.</p>
+              </div>
+              <Button variant="secondary" size="sm" onClick={() => {
+                setAiUsage(null);
+                setAiTab('keys');
+                window.setTimeout(() => setAiTab('usage'), 0);
+              }} disabled={loadingUsage}>
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingUsage ? 'animate-spin' : ''}`} />
+                Refresh
+              </Button>
+            </div>
+
+            {loadingUsage && !aiUsage ? (
+              <div className="py-10 text-center text-xs text-neutral-500">Loading usage…</div>
+            ) : usageError ? (
+              <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300">{usageError}</div>
+            ) : aiUsage ? (
+              <>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {[
+                    { label: 'Total requests', value: aiUsage.totalRequests },
+                    { label: 'Successful', value: aiUsage.successfulRequests },
+                    { label: 'Failed', value: aiUsage.failedRequests },
+                    { label: 'Success rate', value: `${aiUsage.successRate}%` },
+                  ].map((metric) => (
+                    <div key={metric.label} className="rounded-xl border border-neutral-200/80 bg-neutral-50/70 p-3 dark:border-[#252A37] dark:bg-[#0E1017]">
+                      <div className="text-[11px] text-neutral-500 dark:text-neutral-400">{metric.label}</div>
+                      <div className="mt-1 text-xl font-semibold tabular-nums text-neutral-900 dark:text-neutral-100">{metric.value}</div>
+                    </div>
+                  ))}
+                </div>
+
+                <div>
+                  <h4 className="mb-2 text-xs font-semibold text-neutral-800 dark:text-neutral-200">By provider</h4>
+                  {aiUsage.byProvider.length ? (
+                    <div className="space-y-2">
+                      {aiUsage.byProvider.map((item) => (
+                        <div key={item.provider} className="rounded-xl border border-neutral-200/80 px-3.5 py-3 dark:border-[#252A37]">
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="text-xs font-medium capitalize text-neutral-900 dark:text-neutral-100">{item.provider === 'other' ? 'Other provider' : item.provider === 'gemini' ? 'Google Gemini' : 'OpenAI'}</span>
+                            <span className="font-mono text-xs tabular-nums text-neutral-700 dark:text-neutral-300">{item.requests} requests</span>
+                          </div>
+                          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+                            <span className="text-emerald-600 dark:text-emerald-400">{item.successes} successful</span>
+                            <span className="text-red-600 dark:text-red-400">{item.failures} failed</span>
+                            <span className="text-neutral-500 dark:text-neutral-400">Last used: {item.lastUsed ? new Date(item.lastUsed).toLocaleString() : '—'}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-dashed border-neutral-300 px-4 py-6 text-center text-xs text-neutral-500 dark:border-[#343948] dark:text-neutral-400">No API requests recorded yet. Usage will appear here as Folio uses your connected provider.</div>
+                  )}
+                </div>
+
+                {aiUsage.byModel.length > 0 && (
+                  <div>
+                    <h4 className="mb-2 text-xs font-semibold text-neutral-800 dark:text-neutral-200">By model</h4>
+                    <div className="overflow-hidden rounded-xl border border-neutral-200/80 dark:border-[#252A37]">
+                      {aiUsage.byModel.map((item) => (
+                        <div key={`${item.provider}-${item.model}`} className="flex items-center justify-between gap-3 border-b border-neutral-200/70 px-3.5 py-3 last:border-0 dark:border-[#252A37]">
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-medium text-neutral-900 dark:text-neutral-100">{item.model}</div>
+                            <div className="mt-0.5 text-[11px] capitalize text-neutral-500 dark:text-neutral-400">{item.provider === 'other' ? 'Other provider' : item.provider}</div>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <div className="font-mono text-xs tabular-nums text-neutral-800 dark:text-neutral-200">{item.requests} calls</div>
+                            <div className="text-[10px] text-neutral-500">{item.successes} ok · {item.failures} failed</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <h4 className="mb-2 text-xs font-semibold text-neutral-800 dark:text-neutral-200">Recent activity</h4>
+                  {aiUsage.recent.length ? (
+                    <div className="space-y-1.5">
+                      {aiUsage.recent.slice(0, 12).map((event) => (
+                        <div key={event.id} className="flex items-center justify-between gap-3 rounded-lg bg-neutral-50 px-3 py-2.5 dark:bg-[#0E1017]">
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-medium text-neutral-800 dark:text-neutral-200">{event.action === 'metadata' ? 'Smart categorization' : event.action === 'discover' ? 'AI Discover' : event.action === 'embedding' ? 'Semantic embedding' : 'Connection test'}</div>
+                            <div className="truncate text-[10px] text-neutral-500 dark:text-neutral-400">{event.model} · {new Date(event.createdAt).toLocaleString()}</div>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <span className={`text-[10px] font-medium ${event.status === 'success' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>{event.status === 'success' ? 'Success' : 'Failed'}</span>
+                            <div className="font-mono text-[10px] text-neutral-500">{event.durationMs} ms</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="rounded-lg bg-neutral-50 px-3 py-4 text-center text-xs text-neutral-500 dark:bg-[#0E1017]">No recent API activity.</p>
+                  )}
+                </div>
+                <p className="text-[10px] leading-relaxed text-neutral-500 dark:text-neutral-400">Folio records request counts, success/failure and response time. It does not store prompts or API responses, and does not estimate token usage or provider billing. Check your provider dashboard for exact credits and costs.</p>
+              </>
+            ) : (
+              <div className="py-8 text-center text-xs text-neutral-500">Usage data is not available yet.</div>
+            )}
+          </div>
+        )}
+
         {/* Semantic Embedding Index Status */}
-        {aiSettings?.configured && (
+        {aiSettings?.configured && aiTab === 'keys' && (
           <div className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-neutral-50/70 dark:bg-[#101218]">
             <div className="text-xs text-neutral-600 dark:text-neutral-400">
               <span className="font-medium text-neutral-800 dark:text-neutral-200">
