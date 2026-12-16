@@ -12,7 +12,11 @@ export async function trackAIUsage<T>(
   const startedAt = Date.now();
   let status: 'success' | 'error' = 'success';
   try {
-    return await operation();
+    const result = await operation();
+    if (result && typeof result === 'object' && 'ok' in result && result.ok === false) {
+      status = 'error';
+    }
+    return result;
   } catch (error) {
     status = 'error';
     throw error;
