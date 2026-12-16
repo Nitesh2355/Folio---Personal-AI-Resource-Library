@@ -103,14 +103,15 @@ const profileUpdateSchema = z.object({
 });
 
 const aiSettingsSchema = z.object({
-  provider: z.enum(['gemini', 'openai', 'nvidia']),
+  provider: z.enum(['gemini', 'openai', 'other']),
   selectedModel: z.string().min(1).max(80),
   apiKey: z.string().max(300).optional(),
   useWorkspaceKey: z.boolean().optional(),
+  baseUrl: z.string().url().max(300).optional(),
 });
 
 const aiTestSchema = z.object({
-  provider: z.enum(['gemini', 'openai', 'nvidia']),
+  provider: z.enum(['gemini', 'openai', 'other']),
   selectedModel: z.string().min(1).max(80),
   apiKey: z.string().max(300).optional(),
   useWorkspaceKey: z.boolean().optional(),
@@ -777,7 +778,7 @@ async function createServerApp() {
       return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid AI configuration.' });
     }
     const providerMeta = AI_PROVIDERS[parsed.data.provider];
-    if (!providerMeta.models.some((m) => m.id === parsed.data.selectedModel)) {
+    if (parsed.data.provider !== 'other' && !providerMeta.models.some((m) => m.id === parsed.data.selectedModel)) {
       return res.status(400).json({ error: 'Selected model is not supported for this provider.' });
     }
     if (parsed.data.useWorkspaceKey && (parsed.data.provider !== 'gemini' || !isWorkspaceGeminiAvailable())) {
@@ -807,7 +808,7 @@ async function createServerApp() {
     }
 
     const { provider, selectedModel, apiKey, useWorkspaceKey } = parsed.data;
-    const adapter = getAIProvider(provider);
+    const adapter = getAIProvider(provider, parsed.data.baseUrl);
 
     let keyToTest = apiKey?.trim() || '';
     if (!keyToTest) {
