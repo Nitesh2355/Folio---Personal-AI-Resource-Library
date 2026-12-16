@@ -55,7 +55,7 @@ export class OtherProvider implements AIProviderAdapter {
   private readonly baseUrl: string;
 
   constructor(baseUrl = DEFAULT_API_BASE) {
-    this.baseUrl = baseUrl.replace(/\\/+$/, '');
+    this.baseUrl = baseUrl.replace(/\/+$/, '');
   }
 
   async testConnection(apiKey: string, model: string): Promise<ConnectionTestResult> {
@@ -118,8 +118,9 @@ export class OtherProvider implements AIProviderAdapter {
           },
           { role: 'user', content: prompt },
         ],
-      }
-    , this.baseUrl);
+      },
+      this.baseUrl
+    );
 
     const rawContent = data.choices?.[0]?.message?.content || '{}';
     const parsed = JSON.parse(rawContent) as Partial<AnalyzeResourceOutput>;
@@ -207,7 +208,8 @@ export class OtherProvider implements AIProviderAdapter {
           },
           { role: 'user', content: prompt },
         ],
-      }
+      },
+      this.baseUrl
     );
 
     const rawContent = data.choices?.[0]?.message?.content || '{}';
