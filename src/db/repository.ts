@@ -912,7 +912,7 @@ export async function getAISettingsDTO(
     const [rowRes, indexedRes, totalRes] = await Promise.all([
       supabase
         .from('ai_settings')
-        .select('provider, selected_model, encrypted_api_key, key_hint, use_workspace_key')
+        .select('provider, selected_model, encrypted_api_key, key_hint, use_workspace_key, base_url')
         .eq('user_id', userId)
         .maybeSingle(),
       supabase
@@ -926,7 +926,7 @@ export async function getAISettingsDTO(
     const row = rowRes.data;
 
     const workspaceKeyAvailable = isWorkspaceGeminiAvailable();
-    const provider: AIProviderId = row?.provider === 'openai' || row?.provider === 'nvidia' ? row.provider : 'gemini';
+    const provider: AIProviderId = row?.provider === 'openai' || row?.provider === 'other' ? row.provider : 'gemini';
     const selectedModel = row?.selected_model || AI_PROVIDERS[provider].models[0].id;
     const hasCustomKey = Boolean(row?.encrypted_api_key);
     const useWorkspaceKey = Boolean(
@@ -941,6 +941,7 @@ export async function getAISettingsDTO(
       keyHint: row?.key_hint ?? null,
       useWorkspaceKey,
       workspaceKeyAvailable,
+      baseUrl: row?.base_url ?? null,
       encryptionConfigured: isEncryptionSecretConfigured(),
       indexedCount: indexedRes.count ?? 0,
       totalResourceCount: totalRes.count ?? 0,
@@ -958,12 +959,13 @@ export async function saveAISettings(
     selectedModel: string;
     apiKey?: string;
     useWorkspaceKey?: boolean;
+    baseUrl?: string;
   }
 ): Promise<AISettingsDTO> {
   try {
     const { data: existing, error: findErr } = await supabase
       .from('ai_settings')
-      .select('provider, encrypted_api_key, key_hint, use_workspace_key')
+      .select('provider, encrypted_api_key, key_hint, use_workspace_key, base_url')
       .eq('user_id', userId)
       .maybeSingle();
 
@@ -991,6 +993,7 @@ export async function saveAISettings(
         encrypted_api_key: encryptedApiKey,
         key_hint: keyHint,
         use_workspace_key: useWorkspaceKey,
+        base_url: input.provider === 'other' ? input.baseUrl?.trim() || null : null,
       },
       { onConflict: 'user_id' }
     );
