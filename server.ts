@@ -812,7 +812,6 @@ async function createServerApp() {
     }
 
     const { provider, selectedModel, apiKey, useWorkspaceKey } = parsed.data;
-    const adapter = getAIProvider(provider, parsed.data.baseUrl);
 
     let keyToTest = apiKey?.trim() || '';
     if (!keyToTest) {
