@@ -196,6 +196,37 @@ export interface UserProfileDTO {
   createdAt: string;
 }
 
+
+export interface AIUsageEventDTO {
+  id: number;
+  provider: AIProviderId;
+  model: string;
+  action: 'metadata' | 'discover' | 'embedding' | 'connection_test';
+  status: 'success' | 'error';
+  durationMs: number;
+  createdAt: string;
+}
+
+export interface AIUsageGroupDTO {
+  provider: AIProviderId;
+  model?: string;
+  requests: number;
+  successes: number;
+  failures: number;
+  lastUsed: string | null;
+}
+
+export interface AIUsageDTO {
+  rangeDays: number;
+  totalRequests: number;
+  successfulRequests: number;
+  failedRequests: number;
+  successRate: number;
+  byProvider: AIUsageGroupDTO[];
+  byModel: AIUsageGroupDTO[];
+  recent: AIUsageEventDTO[];
+}
+
 export interface AISettingsDTO {
   configured: boolean;
   provider: AIProviderId;
