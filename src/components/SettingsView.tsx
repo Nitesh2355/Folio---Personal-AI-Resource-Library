@@ -93,6 +93,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setSelectedModel(aiSettings.selectedModel);
     setUseWorkspaceKey(aiSettings.useWorkspaceKey);
     setOtherBaseUrl(aiSettings.baseUrl || 'https://openrouter.ai/api/v1');
+    setOtherBaseUrl(aiSettings.baseUrl || 'https://openrouter.ai/api/v1');
   }, [aiSettings]);
 
   const handleProviderChange = (nextProvider: AIProviderId) => {
@@ -172,7 +173,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         apiKey: apiKeyInput.trim() || undefined,
         useWorkspaceKey: provider === 'gemini' ? useWorkspaceKey : false,
         baseUrl: provider === 'other' ? otherBaseUrl.trim() : undefined,
-        baseUrl: provider === 'other' ? otherBaseUrl.trim() : undefined,
       });
       onAISettingsUpdated(updated);
       setApiKeyInput('');
@@ -193,6 +193,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         selectedModel,
         apiKey: apiKeyInput.trim() || undefined,
         useWorkspaceKey: provider === 'gemini' ? useWorkspaceKey : false,
+        baseUrl: provider === 'other' ? otherBaseUrl.trim() : undefined,
       });
       setTestResult(res);
     } catch (err) {
