@@ -34,6 +34,7 @@ import {
   isWorkspaceGeminiAvailable,
   resolveUserAIConfig,
 } from './src/server/ai/index.ts';
+import { trackAIUsage } from './src/server/ai/usage.ts';
 import {
   createAttachmentRecord,
   createCategory,
@@ -44,6 +45,7 @@ import {
   deleteUserAccountData,
   findDuplicateResourceByUrl,
   getAISettingsDTO,
+  getAIUsageDTO,
   getAttachmentById,
   getResourceById,
   getUserProfileStats,
@@ -160,7 +162,10 @@ async function generateAndStoreEmbeddingInBackground(
       categories: resource.categories.map((c) => c.name),
       tags: resource.tags.map((t) => t.name),
     });
-    const vector = await aiConfig.adapter.generateEmbedding(aiConfig.apiKey, text);
+    const vector = aiConfig.provider === 'other' ? null : await trackAIUsage(
+      supabase, userId, { provider: aiConfig.provider, model: aiConfig.adapter.embeddingModel || aiConfig.model, action: 'embedding' },
+      () => aiConfig.adapter.generateEmbedding(aiConfig.apiKey, text)
+    );
     if (vector) {
       await upsertResourceEmbedding(
         supabase,
@@ -731,7 +736,10 @@ async function createServerApp() {
         } else {
           try {
             const userCategories = await listUserCategories(req.supabase!, req.profile!.id);
-            aiSuggested = await aiConfig.adapter.analyzeResource(aiConfig.apiKey, aiConfig.model, {
+            aiSuggested = await trackAIUsage(
+              req.supabase!, req.profile!.id,
+              { provider: aiConfig.provider, model: aiConfig.model, action: 'metadata' },
+              () => aiConfig.adapter.analyzeResource(aiConfig.apiKey, aiConfig.model, {
               url: raw.url,
               domain: raw.domain,
               rawTitle: raw.title,
@@ -743,7 +751,8 @@ async function createServerApp() {
                 description: c.description,
               })),
               limitedMetadata: raw.limitedMetadata,
-            });
+            })
+            );
           } catch (aiErr) {
             console.error('AI metadata analysis error:', aiErr);
             aiNotice = 'AI categorization could not complete right now. Basic metadata was extracted instead.';
@@ -764,6 +773,15 @@ async function createServerApp() {
   });
 
   // ── AI Configuration (BYOK) ───────────────────────────────────────────────
+  app.get('/api/ai/usage', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      const usage = await getAIUsageDTO(req.supabase!, req.profile!.id);
+      res.json(usage);
+    } catch (error: unknown) {
+      res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to load AI usage.' });
+    }
+  });
+
   app.get('/api/ai/settings', requireAuth, async (req: AuthRequest, res) => {
     try {
       const dto = await getAISettingsDTO(req.supabase!, req.profile!.id);
@@ -835,7 +853,11 @@ async function createServerApp() {
 
     const settings = await getAISettingsDTO(req.supabase!, req.profile!.id);
     const adapter = getAIProvider(provider, parsed.data.baseUrl || settings.baseUrl || undefined);
-    const result = await adapter.testConnection(keyToTest, selectedModel);
+    const result = await trackAIUsage(
+      req.supabase!, req.profile!.id,
+      { provider, model: selectedModel, action: 'connection_test' },
+      () => adapter.testConnection(keyToTest, selectedModel)
+    );
     res.status(result.ok ? 200 : 400).json(result);
   });
 
@@ -865,7 +887,11 @@ async function createServerApp() {
           categories: item.categories.map((c) => c.name),
           tags: item.tags.map((t) => t.name),
         });
-        const vec = await aiConfig.adapter.generateEmbedding(aiConfig.apiKey, text);
+        const vec = aiConfig.provider === 'other' ? null : await trackAIUsage(
+          req.supabase!, req.profile!.id,
+          { provider: aiConfig.provider, model: aiConfig.adapter.embeddingModel || aiConfig.model, action: 'embedding' },
+          () => aiConfig.adapter.generateEmbedding(aiConfig.apiKey, text)
+        );
         if (vec) {
           await upsertResourceEmbedding(
             req.supabase!,
@@ -927,7 +953,11 @@ async function createServerApp() {
       let usedEmbeddings = false;
 
       // 1. Semantic similarity via Supabase pgvector RPC
-      const queryEmbedding = await aiConfig.adapter.generateEmbedding(aiConfig.apiKey, query);
+      const queryEmbedding = aiConfig.provider === 'other' ? null : await trackAIUsage(
+        req.supabase!, req.profile!.id,
+        { provider: aiConfig.provider, model: aiConfig.adapter.embeddingModel || aiConfig.model, action: 'embedding' },
+        () => aiConfig.adapter.generateEmbedding(aiConfig.apiKey, query)
+      );
       if (queryEmbedding) {
         const vectorHits = await searchByVectorSimilarity(
           req.supabase!,
@@ -977,7 +1007,10 @@ async function createServerApp() {
       scoredCandidates.sort((a, b) => b.combinedScore - a.combinedScore);
       const topCandidates = scoredCandidates.slice(0, 35);
 
-      const recommendation = await aiConfig.adapter.recommendResources(
+      const recommendation = await trackAIUsage(
+        req.supabase!, req.profile!.id,
+        { provider: aiConfig.provider, model: aiConfig.model, action: 'discover' },
+        () => aiConfig.adapter.recommendResources(
         aiConfig.apiKey,
         aiConfig.model,
         query,
@@ -993,6 +1026,7 @@ async function createServerApp() {
           personalNotes: c.resource.personalNotes,
           semanticScore: c.semantic,
         }))
+      )
       );
 
       const scoreLookup = new Map(topCandidates.map((c) => [c.resource.id, c]));
