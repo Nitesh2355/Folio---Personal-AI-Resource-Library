@@ -110,7 +110,7 @@ const aiSettingsSchema = z.object({
 });
 
 const aiTestSchema = z.object({
-  provider: z.enum(['gemini', 'openai']),
+  provider: z.enum(['gemini', 'openai', 'nvidia']),
   selectedModel: z.string().min(1).max(80),
   apiKey: z.string().max(300).optional(),
   useWorkspaceKey: z.boolean().optional(),
