@@ -3,11 +3,13 @@ import { AI_PROVIDERS, type AIProviderId } from '../../shared/types.ts';
 import { decryptApiKey } from '../crypto.ts';
 import { GeminiProvider } from './geminiProvider.ts';
 import { OpenAIProvider } from './openaiProvider.ts';
+import { NVIDIAProvider } from './nvidiaProvider.ts';
 import type { AIProviderAdapter } from './types.ts';
 
 const providers: Record<AIProviderId, AIProviderAdapter> = {
   gemini: new GeminiProvider(),
   openai: new OpenAIProvider(),
+  nvidia: new NVIDIAProvider(),
 };
 
 export function getAIProvider(providerId: AIProviderId): AIProviderAdapter {
@@ -45,7 +47,7 @@ export async function resolveUserAIConfig(
     return null;
   }
 
-  const providerId: AIProviderId = setting.provider === 'openai' ? 'openai' : 'gemini';
+  const providerId: AIProviderId = setting.provider === 'openai' || setting.provider === 'nvidia' ? setting.provider : 'gemini';
   const providerMeta = AI_PROVIDERS[providerId];
   const model = providerMeta.models.some((m) => m.id === setting.selected_model)
     ? setting.selected_model
