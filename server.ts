@@ -104,7 +104,7 @@ const profileUpdateSchema = z.object({
 
 const aiSettingsSchema = z.object({
   provider: z.enum(['gemini', 'openai', 'other']),
-  selectedModel: z.string().min(1).max(80),
+  selectedModel: z.string().min(1).max(200),
   apiKey: z.string().max(300).optional(),
   useWorkspaceKey: z.boolean().optional(),
   baseUrl: z.string().url().max(300).optional(),
@@ -112,9 +112,10 @@ const aiSettingsSchema = z.object({
 
 const aiTestSchema = z.object({
   provider: z.enum(['gemini', 'openai', 'other']),
-  selectedModel: z.string().min(1).max(80),
+  selectedModel: z.string().min(1).max(200),
   apiKey: z.string().max(300).optional(),
   useWorkspaceKey: z.boolean().optional(),
+  baseUrl: z.string().url().max(300).optional(),
 });
 
 const extractSchema = z.object({
@@ -776,6 +777,9 @@ async function createServerApp() {
     const parsed = aiSettingsSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid AI configuration.' });
+    }
+    if (parsed.data.provider === 'other' && !parsed.data.baseUrl) {
+      return res.status(400).json({ error: 'Enter the API Base URL for your Other provider.' });
     }
     const providerMeta = AI_PROVIDERS[parsed.data.provider];
     if (parsed.data.provider !== 'other' && !providerMeta.models.some((m) => m.id === parsed.data.selectedModel)) {
