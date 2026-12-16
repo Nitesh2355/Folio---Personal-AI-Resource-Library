@@ -23,12 +23,12 @@ const VALID_RESOURCE_TYPES: ResourceType[] = [
   'other',
 ];
 
-async function openaiFetch<T>(apiKey: string, endpoint: string, body: Record<string, unknown>): Promise<T> {
+async function openaiFetch<T>(apiKey: string, endpoint: string, body: Record<string, unknown>, baseUrl: string): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
-    const response = await fetch(`${this.baseUrl}${endpoint}`, {
+    const response = await fetch(`${baseUrl}${endpoint}`, {
       method: 'POST',
       signal: controller.signal,
       headers: {
@@ -65,7 +65,7 @@ export class OtherProvider implements AIProviderAdapter {
         model,
         messages: [{ role: 'user', content: 'Respond with OK' }],
         max_tokens: 8,
-      });
+      }, this.baseUrl);
       return {
         ok: true,
         latencyMs: Date.now() - start,
@@ -119,7 +119,7 @@ export class OtherProvider implements AIProviderAdapter {
           { role: 'user', content: prompt },
         ],
       }
-    );
+    , this.baseUrl);
 
     const rawContent = data.choices?.[0]?.message?.content || '{}';
     const parsed = JSON.parse(rawContent) as Partial<AnalyzeResourceOutput>;
