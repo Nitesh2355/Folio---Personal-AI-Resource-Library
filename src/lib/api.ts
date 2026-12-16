@@ -3,6 +3,7 @@ import type {
   AIDiscoverResponseDTO,
   AIProviderId,
   AISettingsDTO,
+  AIUsageDTO,
   AttachmentDTO,
   CategoryDTO,
   ExtractedMetadataDTO,
@@ -302,6 +303,7 @@ export const api = {
     }),
 
   getAISettings: () => request<AISettingsDTO>('/api/ai/settings'),
+  getAIUsage: () => request<AIUsageDTO>('/api/ai/usage'),
   saveAISettings: (data: {
     provider: AIProviderId;
     selectedModel: string;
