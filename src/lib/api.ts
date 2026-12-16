@@ -307,6 +307,7 @@ export const api = {
     selectedModel: string;
     apiKey?: string;
     useWorkspaceKey?: boolean;
+    baseUrl?: string;
   }) => request<AISettingsDTO>('/api/ai/settings', { method: 'PUT', body: data }),
   removeAIKey: () => request<AISettingsDTO>('/api/ai/settings/key', { method: 'DELETE' }),
   testAIConnection: (data: {
@@ -314,6 +315,7 @@ export const api = {
     selectedModel: string;
     apiKey?: string;
     useWorkspaceKey?: boolean;
+    baseUrl?: string;
   }) =>
     request<{ ok: boolean; latencyMs: number; message: string }>('/api/ai/test', {
       method: 'POST',
