@@ -927,7 +927,7 @@ export async function getAISettingsDTO(
 
     const workspaceKeyAvailable = isWorkspaceGeminiAvailable();
     const provider: AIProviderId = row?.provider === 'openai' || row?.provider === 'other' ? row.provider : 'gemini';
-    const selectedModel = row?.selected_model || AI_PROVIDERS[provider].models[0].id;
+    const selectedModel = row?.selected_model || AI_PROVIDERS[provider].models[0]?.id || '';
     const hasCustomKey = Boolean(row?.encrypted_api_key);
     const useWorkspaceKey = Boolean(
       row?.use_workspace_key && provider === 'gemini' && workspaceKeyAvailable
