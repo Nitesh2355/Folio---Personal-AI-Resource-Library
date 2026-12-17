@@ -161,83 +161,24 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onSelectCategory(cat.id)}
-                    className={`flex ${viewStyle === "list" ? "items-center" : "items-start"} gap-3 min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/35 rounded-lg`}
+                    className={`flex ${viewStyle === "list" ? "items-center" : "items-start"} gap-3 min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/35 rounded-lg` }
                   >
                     <div className="w-9 h-9 rounded-xl bg-neutral-100/90 text-neutral-500 group-hover:bg-violet-50 group-hover:text-violet-600 dark:bg-[#181C26] dark:text-neutral-400 dark:group-hover:bg-violet-500/15 dark:group-hover:text-violet-300 flex items-center justify-center shrink-0 transition-colors">
                       <Folder className="w-4 h-4" />
                     </div>
                     <div className="min-w-0 flex-1 pt-0.5">
-                      <div className="text-[14.5px] font-semibold text-neutral-900 dark:text-neutral-100 group-hover:text-violet-700 dark:group-hover:text-violet-300 truncate transition-colors">
+                      <div className="text-[14.5px] font-semibold text-neutral-900 dark:text-neutral-100 group-hover:text-violet-700 dark:group-hover:text-violet-300 whitespace-normal break-words transition-colors">
                         {cat.name}
                       </div>
-                      <p className={`text-xs text-neutral-500 dark:text-neutral-400 ${viewStyle === "list" ? "truncate" : "line-clamp-2"} mt-0.5 leading-relaxed ${viewStyle === "list" ? "hidden sm:block" : ""}`}>
-                        {cat.description || 'No description added.'}
-                      </p>
+                      
                     </div>
                   </button>
 
-                  {!isConfirming && (
-                    <div className="flex items-center gap-0.5 shrink-0 -mr-1.5 -mt-1">
-                      <button
-                        type="button"
-                        onClick={() => openEdit(cat)}
-                        aria-label={`Edit ${cat.name}`}
-                        className="h-9 w-9 sm:h-8 sm:w-8 flex items-center justify-center rounded-lg text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100 dark:hover:text-neutral-100 dark:hover:bg-[#1E2230] transition-colors cursor-pointer"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(cat.id)}
-                        aria-label={`Delete ${cat.name}`}
-                        className="h-9 w-9 sm:h-8 sm:w-8 flex items-center justify-center rounded-lg text-neutral-400 hover:text-red-600 hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  )}
+
                 </div>
 
-                <div className={`flex items-center justify-between gap-3 ${viewStyle === "list" ? "mt-0 pt-0 border-0 w-auto shrink-0" : "mt-3 pt-3 border-t border-neutral-100 dark:border-[#1E222E]"} ${viewStyle === "compact" ? "mt-2 pt-2" : ""}` }>
-                  {isConfirming ? (
-                    <div className="w-full flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-red-700 dark:text-red-300">
-                        Delete category?
-                      </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <Button
-                          variant="danger"
-                          size="sm"
-                          disabled={deletingId === cat.id}
-                          onClick={() => void handleDelete(cat)}
-                        >
-                          {deletingId === cat.id ? 'Deleting…' : 'Delete'}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setConfirmDeleteId(null)}
-                        >
-                          Cancel
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => onSelectCategory(cat.id)}
-                      className="w-full min-w-0 flex items-center justify-between gap-3 text-xs text-neutral-500 dark:text-neutral-400 hover:text-violet-600 dark:hover:text-violet-400 transition-colors cursor-pointer"
-                    >
-                      <span className="font-mono tabular-nums whitespace-nowrap shrink-0">
-                        {cat.resourceCount}{' '}
-                        {cat.resourceCount === 1 ? 'resource' : 'resources'}
-                      </span>
-                      <span className="inline-flex items-center gap-0.5 font-medium whitespace-nowrap shrink-0">
-                        <span>Open</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </span>
-                    </button>
-                  )}
+                <div className={`flex items-center ${viewStyle === "list" ? "ml-2" : "mt-3 pt-3 border-t border-neutral-100 dark:border-[#1E222E]"}`}>
+                  <span className="font-mono text-xs tabular-nums font-medium text-neutral-500 dark:text-neutral-400">{cat.resourceCount}</span>
                 </div>
               </div>
             );
