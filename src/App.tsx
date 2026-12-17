@@ -1056,11 +1056,12 @@ const AppContent: React.FC = () => {
                 <AIDiscoverView
                   aiConfigured={aiConfigured}
                   providerName={
-                    aiSettings?.provider === 'openai' ? 'OpenAI' : 'Google Gemini'
+                    aiSettings?.provider === 'openai' ? 'OpenAI' : aiSettings?.provider === 'other' ? 'Other provider' : 'Google Gemini'
                   }
                   initialQuery={discoverInitialQuery}
                   onOpenSettings={() => navigateTo({ nav: 'settings' })}
                   onOpenResource={openResourceDetail}
+                  onResourceAdded={(resource) => handleResourceSaved(resource, true)}
                 />
               )}
 
