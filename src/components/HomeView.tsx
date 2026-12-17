@@ -187,7 +187,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           ) : (
             <div className="rounded-2xl border border-neutral-200/85 dark:border-[#222633] bg-white dark:bg-[#12141B] shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden divide-y divide-neutral-200/70 dark:divide-[#1F2330]">
-              {recentResources.slice(0, 6).map((res) => (
+              {recentResources.slice(0, 7).map((res) => (
                 <ResourceCard
                   key={res.id}
                   resource={res}
