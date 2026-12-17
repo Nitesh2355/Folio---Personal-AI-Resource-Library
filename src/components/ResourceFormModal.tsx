@@ -111,6 +111,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
   onOpenAISettings,
 }) => {
   const [url, setUrl] = useState('');
+  const [relatedUrl, setRelatedUrl] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [resourceType, setResourceType] = useState<ResourceType>('website');
@@ -182,6 +183,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
       setActiveResourceId(editingResource.id);
       setSavedAttachments(editingResource.attachments ?? []);
       setUrl(editingResource.url);
+      setRelatedUrl(editingResource.relatedUrl ?? '');
       setTitle(editingResource.title);
       setDescription(editingResource.description);
       setResourceType(editingResource.resourceType);
@@ -200,6 +202,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
       setActiveResourceId(null);
       setSavedAttachments([]);
       setUrl('');
+      setRelatedUrl('');
       setTitle('');
       setDescription('');
       setResourceType('website');
@@ -470,6 +473,15 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
       setError('URL is required for this category.');
       return;
     }
+    const trimmedRelatedUrl = relatedUrl.trim();
+    if (trimmedRelatedUrl.length > 2048) {
+      setError('Related link is too long (maximum 2,048 characters).');
+      return;
+    }
+    if (trimmedRelatedUrl) {
+      try { new URL(trimmedRelatedUrl); } catch { setError('Enter a valid related link, including https://.'); return; }
+      if (!/^https?:$/.test(new URL(trimmedRelatedUrl).protocol)) { setError('Related link must use http:// or https://.'); return; }
+    }
     if (trimmedUrl.length > 2048) {
       setError('URL is too long (maximum 2,048 characters).');
       return;
@@ -495,6 +507,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
     try {
       const payload = {
         url: trimmedUrl,
+        relatedUrl: trimmedRelatedUrl,
         title: finalTitle,
         description: finalDescription,
         resourceType,
@@ -700,6 +713,21 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
               ))}
             </Select>
           </div>
+        </div>
+
+        {/* Optional related link */}
+        <div>
+          <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
+            Related link <span className="text-neutral-400 font-normal">(optional)</span>
+          </label>
+          <Input
+            type="url"
+            placeholder="https://youtube.com/... or https://instagram.com/..."
+            value={relatedUrl}
+            maxLength={2048}
+            onChange={(e) => setRelatedUrl(e.target.value)}
+          />
+          <p className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">Add a tutorial video, Instagram reel, or any second reference link.</p>
         </div>
 
         {/* Description */}
