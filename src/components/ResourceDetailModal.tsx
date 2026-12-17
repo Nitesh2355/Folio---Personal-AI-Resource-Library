@@ -67,6 +67,7 @@ export const ResourceDetailModal: React.FC<ResourceDetailModalProps> = ({
   onToast,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [copiedTextField, setCopiedTextField] = useState<'description' | 'notes' | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -114,6 +115,18 @@ export const ResourceDetailModal: React.FC<ResourceDetailModalProps> = ({
       setTimeout(() => setCopied(false), 1800);
     } catch {
       // Clipboard unavailable
+    }
+  };
+
+  const handleCopyText = async (value: string, field: 'description' | 'notes') => {
+    if (!value.trim()) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedTextField(field);
+      onToast?.(field === 'description' ? 'Description copied.' : 'Personal notes copied.');
+      window.setTimeout(() => setCopiedTextField((current) => current === field ? null : current), 1800);
+    } catch {
+      onToast?.('Could not copy text. Please check clipboard permission.', 'error');
     }
   };
 
@@ -233,9 +246,19 @@ export const ResourceDetailModal: React.FC<ResourceDetailModalProps> = ({
             <h3 className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1">
               Description
             </h3>
-            <p className="text-sm text-neutral-800 dark:text-neutral-200 leading-relaxed whitespace-pre-wrap">
-              {resource.description || 'No description saved yet.'}
-            </p>
+            <div className="rounded-xl border border-neutral-200/75 dark:border-[#222633] bg-neutral-50/70 dark:bg-[#151822] p-3.5">
+              <p className="text-sm text-neutral-800 dark:text-neutral-200 leading-relaxed whitespace-pre-wrap">
+                {resource.description || 'No description saved yet.'}
+              </p>
+              {resource.description?.trim() && (
+                <div className="flex justify-end mt-2 pt-2 border-t border-neutral-200/70 dark:border-[#292E3E]">
+                  <button type="button" onClick={() => void handleCopyText(resource.description, 'description')} className="inline-flex items-center gap-1.5 text-[11px] font-medium text-neutral-500 hover:text-violet-600 dark:text-neutral-400 dark:hover:text-violet-400 transition-colors">
+                    {copiedTextField === 'description' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                    {copiedTextField === 'description' ? 'Copied' : 'Copy text'}
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Metadata Grid */}
@@ -400,6 +423,12 @@ export const ResourceDetailModal: React.FC<ResourceDetailModalProps> = ({
               </h3>
               <div className="text-sm text-neutral-800 dark:text-neutral-200 bg-neutral-50/80 dark:bg-[#151822] border border-neutral-200/75 dark:border-[#222633] rounded-xl p-3.5 whitespace-pre-wrap leading-relaxed">
                 {resource.personalNotes}
+                <div className="flex justify-end mt-2 pt-2 border-t border-neutral-200/70 dark:border-[#292E3E]">
+                  <button type="button" onClick={() => void handleCopyText(resource.personalNotes, 'notes')} className="inline-flex items-center gap-1.5 text-[11px] font-medium text-neutral-500 hover:text-violet-600 dark:text-neutral-400 dark:hover:text-violet-400 transition-colors">
+                    {copiedTextField === 'notes' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                    {copiedTextField === 'notes' ? 'Copied' : 'Copy text'}
+                  </button>
+                </div>
               </div>
             </div>
           )}
