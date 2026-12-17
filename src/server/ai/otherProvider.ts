@@ -20,6 +20,7 @@ const VALID_RESOURCE_TYPES: ResourceType[] = [
   'article',
   'tutorial',
   'software',
+  'prompts',
   'other',
 ];
 
@@ -91,19 +92,25 @@ export class OtherProvider implements AIProviderAdapter {
       .join('\n');
 
     const prompt = [
-      'Return a JSON object with keys: title (string), description (string), resourceType (one of ai_tool, website, github_repo, youtube_video, instagram_link, article, tutorial, software, other), categoryIds (array of integers from existing categories), suggestedNewCategory (string or null), tags (array of 2-5 lowercase strings).',
-      'Never invent capabilities or content unsupported by the provided metadata. Prefer existing categories over suggesting a new one.',
+      'You are Folio’s fast, accurate resource librarian. Classify the actual linked resource, not just the website hosting it.',
+      'Return structured JSON only. Use the supplied page metadata and URL as evidence. Do not claim you watched a video, read a private page, or inspected source code unless its content is included.',
+      'TITLE: produce a clean recognizable title (max 80 characters). For GitHub, use owner/repository or the official project name, not a generic phrase.',
+      'DESCRIPTION: write one short, useful sentence (max 160 characters) explaining what this specific resource is useful for. Be concrete and avoid marketing fluff. If evidence is limited, describe only what the URL/title reliably establishes.',
+      'TYPE: choose the closest allowed type: ai_tool, website, github_repo, youtube_video, instagram_link, article, tutorial, software, prompts, other. Use prompts only when the saved item itself is a reusable prompt/template.',
+      'CATEGORIES: choose 1-2 best matching existing category IDs. Match the resource purpose to category names AND descriptions. Never invent IDs. Return [] only if none reasonably fit.',
+      'TAGS: return 3-5 specific lowercase searchable tags, avoid generic tags like useful, website, resource, link.',
+      'Do not create a new category when an existing category is a reasonable match.',
       '',
       `URL: ${input.url}`,
       `Domain: ${input.domain}`,
       `Raw title: ${input.rawTitle || '(none)'}`,
-      `Raw description: ${input.rawDescription || '(none)'}`,
+      `Raw description / extracted page context: ${input.rawDescription || '(none)'}`,
       `Detected type: ${input.detectedType}`,
-      `Limited metadata: ${input.limitedMetadata ? 'yes' : 'no'}`,
+      `Limited metadata: ${input.limitedMetadata ? 'yes; be conservative and do not speculate' : 'no'}`,
       '',
-      'Existing categories:',
+      'Existing categories (choose IDs from this exact list):',
       categoryList || '(none)',
-    ].join('\n');
+    ].join('\\n');
 
     const data = await openaiFetch<{ choices?: { message?: { content?: string } }[] }>(
       apiKey,
