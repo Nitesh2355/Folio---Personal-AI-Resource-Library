@@ -3,6 +3,10 @@ import {
   ArrowUpRight,
   KeyRound,
   Search,
+  Plus,
+  Link2,
+  Sparkles,
+  CheckCircle2,
   Settings,
   Star,
 } from 'lucide-react';
@@ -17,6 +21,7 @@ interface AIDiscoverViewProps {
   initialQuery?: string;
   onOpenSettings: () => void;
   onOpenResource: (resource: ResourceDTO) => void;
+  onResourceAdded: (resource: ResourceDTO) => void;
 }
 
 const EXAMPLE_PROMPTS = [
@@ -32,11 +37,16 @@ export const AIDiscoverView: React.FC<AIDiscoverViewProps> = ({
   initialQuery = '',
   onOpenSettings,
   onOpenResource,
+  onResourceAdded,
 }) => {
   const [query, setQuery] = useState(initialQuery);
   const [searching, setSearching] = useState(false);
   const [result, setResult] = useState<AIDiscoverResponseDTO | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<'search' | 'add'>('search');
+  const [addInput, setAddInput] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [addStatus, setAddStatus] = useState<string | null>(null);
 
   const runSearch = useCallback(async (q: string) => {
     const trimmed = q.trim();
@@ -63,6 +73,47 @@ export const AIDiscoverView: React.FC<AIDiscoverViewProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     void runSearch(query);
+  };
+
+  const handleAutoAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = addInput.trim();
+    if (!raw) return;
+    const urlMatch = raw.match(/https?:\\/\\/[^\\s<>"']+/i);
+    if (!urlMatch) {
+      setError('Please include the resource link. You can add a short note before or after the URL to guide AI.');
+      return;
+    }
+    const url = urlMatch[0].replace(/[),.;!?]+$/, '');
+    const context = raw.replace(urlMatch[0], '').trim();
+    setAdding(true);
+    setError(null);
+    setAddStatus('Reading the link and checking your categories…');
+    try {
+      const extracted = await api.extractMetadata(url, true);
+      const suggestion = extracted.aiSuggested;
+      const title = suggestion?.title?.trim() || extracted.title || extracted.domain;
+      const description = suggestion?.description?.trim() || context.slice(0, 180) || extracted.description || 'Saved resource.';
+      const saved = await api.createResource({
+        url: extracted.url,
+        title,
+        description,
+        resourceType: suggestion?.resourceType || extracted.resourceType,
+        personalNotes: context,
+        isFavourite: false,
+        categoryIds: suggestion?.categoryIds || [],
+        tags: suggestion?.tags || [],
+        metadata: { autoAddedByAI: true, aiNotice: extracted.aiNotice || null, source: 'ai-add' },
+      });
+      onResourceAdded(saved);
+      setAddInput('');
+      setAddStatus('Added to your Folio library.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not add this resource.');
+      setAddStatus(null);
+    } finally {
+      setAdding(false);
+    }
   };
 
   const matchTypeLabel = (matchType: 'semantic' | 'hybrid' | 'keyword') => {
@@ -113,6 +164,35 @@ export const AIDiscoverView: React.FC<AIDiscoverViewProps> = ({
         </div>
       )}
 
+      <div className="grid grid-cols-2 gap-2 rounded-xl bg-neutral-100 dark:bg-[#0D0F15] p-1">
+        <button type="button" onClick={() => { setMode('search'); setError(null); setAddStatus(null); }} className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors ${mode === 'search' ? 'bg-white dark:bg-[#202431] text-violet-700 dark:text-violet-300 shadow-sm' : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'}`}>
+          <Search className="w-4 h-4" /> AI Search
+        </button>
+        <button type="button" onClick={() => { setMode('add'); setError(null); setAddStatus(null); }} className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors ${mode === 'add' ? 'bg-white dark:bg-[#202431] text-violet-700 dark:text-violet-300 shadow-sm' : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'}`}>
+          <Plus className="w-4 h-4" /> AI Add
+        </button>
+      </div>
+
+      {mode === 'add' ? (
+        <form onSubmit={handleAutoAdd} className="rounded-2xl border border-neutral-200/85 dark:border-[#222633] bg-white dark:bg-[#12141B] p-4 sm:p-5 space-y-3.5">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400" />
+            <h2 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">Drop anything to save</h2>
+          </div>
+          <p className="text-xs text-neutral-500 dark:text-neutral-400">Paste a link, then add an optional note about why it is useful. AI will choose the title, type, category and tags, write a short overview, and save it automatically.</p>
+          <textarea value={addInput} onChange={(e) => { setAddInput(e.target.value); setAddStatus(null); }} rows={4} placeholder="https://github.com/owner/project&#10;Useful for building AI agents — tutorial: https://youtu.be/..." className="w-full rounded-xl border border-neutral-200 dark:border-[#252936] bg-neutral-50 dark:bg-[#0D0F15] p-3 text-sm text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/15 resize-y" />
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <span className="text-[11px] text-neutral-400 dark:text-neutral-500">Uses your configured AI API key. Review/edit later in your library.</span>
+            <Button type="submit" variant="primary" disabled={adding || !addInput.trim()} className="shrink-0">
+              <Sparkles className="w-4 h-4" /> {adding ? 'Adding…' : 'Add to Folio'}
+            </Button>
+          </div>
+          {adding && <p className="text-xs text-violet-600 dark:text-violet-300 animate-pulse">{addStatus}</p>}
+          {!adding && addStatus && <p className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4" />{addStatus}</p>}
+          {error && <p role="alert" className="text-xs text-red-600 dark:text-red-300">{error}</p>}
+          {!aiConfigured && <p className="text-xs text-amber-700 dark:text-amber-300">No AI provider is connected. Basic link details can still be saved; configure an API key for automatic AI organization.</p>}
+        </form>
+      ) : (
       {/* Search Card */}
       <form
         onSubmit={handleSubmit}
@@ -162,8 +242,9 @@ export const AIDiscoverView: React.FC<AIDiscoverViewProps> = ({
         </div>
       </form>
 
+      )}
       {/* Error */}
-      {error && (
+      {mode === 'search' && error && (
         <div
           role="alert"
           className="text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/60 rounded-xl px-4 py-3"
@@ -173,7 +254,7 @@ export const AIDiscoverView: React.FC<AIDiscoverViewProps> = ({
       )}
 
       {/* Loading Skeletons */}
-      {searching && (
+      {mode === 'search' && searching && (
         <div className="space-y-3">
           {[0, 1, 2].map((i) => (
             <div
@@ -195,7 +276,7 @@ export const AIDiscoverView: React.FC<AIDiscoverViewProps> = ({
       )}
 
       {/* Results */}
-      {!searching && result && (
+      {mode === 'search' && !searching && result && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500 dark:text-neutral-400">
             <div>
