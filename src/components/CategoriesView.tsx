@@ -155,9 +155,9 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
             return (
               <div
                 key={cat.id}
-                className={`group flex ${viewStyle === "list" ? "sm:flex-row sm:items-center sm:gap-4" : "flex-col justify-between"} ${viewStyle === "compact" ? "p-3 min-h-[132px]" : "p-4 sm:p-5"} rounded-2xl border border-neutral-200/85 dark:border-[#222633] bg-white dark:bg-[#12141B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-violet-300/90 hover:shadow-[0_8px_24px_-10px_rgba(109,40,217,0.12)] dark:hover:border-violet-500/35 dark:hover:bg-[#151822] transition-all`}
+                className={`group flex flex-col justify-between ${viewStyle === "compact" ? "p-3 min-h-[132px]" : "p-4 sm:p-5"} rounded-2xl border border-neutral-200/85 dark:border-[#222633] bg-white dark:bg-[#12141B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-violet-300/90 hover:shadow-[0_8px_24px_-10px_rgba(109,40,217,0.12)] dark:hover:border-violet-500/35 dark:hover:bg-[#151822] transition-all`}
               >
-                <div className="flex items-start justify-between gap-3">
+                <div className={`flex items-start justify-between gap-3 ${viewStyle === "list" ? "min-w-0" : ""}`}>
                   <button
                     type="button"
                     onClick={() => onSelectCategory(cat.id)}
@@ -166,7 +166,7 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
                     <div className="w-9 h-9 rounded-xl bg-neutral-100/90 text-neutral-500 group-hover:bg-violet-50 group-hover:text-violet-600 dark:bg-[#181C26] dark:text-neutral-400 dark:group-hover:bg-violet-500/15 dark:group-hover:text-violet-300 flex items-center justify-center shrink-0 transition-colors">
                       <Folder className="w-4 h-4" />
                     </div>
-                    <div className="min-w-0 pt-0.5">
+                    <div className="min-w-0 flex-1 pt-0.5">
                       <div className="text-[14.5px] font-semibold text-neutral-900 dark:text-neutral-100 group-hover:text-violet-700 dark:group-hover:text-violet-300 truncate transition-colors">
                         {cat.name}
                       </div>
@@ -198,7 +198,7 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
                   )}
                 </div>
 
-                <div className={`mt-4 pt-3 border-t border-neutral-100 dark:border-[#1E222E] flex items-center justify-between gap-2 ${viewStyle === "list" ? "sm:mt-0 sm:pt-0 sm:border-t-0 sm:w-48 sm:shrink-0" : ""} ${viewStyle === "compact" ? "mt-2 pt-2" : ""}`}>
+                <div className={`mt-3 pt-3 border-t border-neutral-100 dark:border-[#1E222E] flex items-center justify-between gap-3 ${viewStyle === "compact" ? "mt-2 pt-2" : ""}` }>
                   {isConfirming ? (
                     <div className="w-full flex items-center justify-between gap-2">
                       <span className="text-xs font-medium text-red-700 dark:text-red-300">
@@ -226,13 +226,13 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectCategory(cat.id)}
-                      className="w-full flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400 hover:text-violet-600 dark:hover:text-violet-400 transition-colors cursor-pointer"
+                      className="w-full min-w-0 flex items-center justify-between gap-3 text-xs text-neutral-500 dark:text-neutral-400 hover:text-violet-600 dark:hover:text-violet-400 transition-colors cursor-pointer"
                     >
-                      <span className="font-mono tabular-nums">
+                      <span className="font-mono tabular-nums whitespace-nowrap shrink-0">
                         {cat.resourceCount}{' '}
                         {cat.resourceCount === 1 ? 'resource' : 'resources'}
                       </span>
-                      <span className="inline-flex items-center gap-0.5 font-medium">
+                      <span className="inline-flex items-center gap-0.5 font-medium whitespace-nowrap shrink-0">
                         <span>Open</span>
                         <ChevronRight className="w-3.5 h-3.5" />
                       </span>
