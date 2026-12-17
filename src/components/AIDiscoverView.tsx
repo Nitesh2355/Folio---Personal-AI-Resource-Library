@@ -85,7 +85,7 @@ export const AIDiscoverView: React.FC<AIDiscoverViewProps> = ({
       setError('Please include the resource link. You can add a short note before or after the URL to guide AI.');
       return;
     }
-    const url = urlMatch[0].replace(/[),.;!?]+$/, '');
+    const url = urlMatch.replace(/[),.;!?]+$/, '');
     const context = raw.replace(urlMatch, '').trim();
     const relatedUrl = urlMatches[1]?.replace(/[),.;!?]+$/, '');
     setAdding(true);
