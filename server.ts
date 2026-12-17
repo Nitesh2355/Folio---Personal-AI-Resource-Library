@@ -279,19 +279,17 @@ async function createServerApp() {
     try {
       const supabase = req.supabase!;
       const userId = req.profile!.id;
-      const [categories, recentRes, promptRes, favRes, aiSettings] = await Promise.all([
+      const [categories, recentRes, favRes, aiSettings] = await Promise.all([
         listUserCategories(supabase, userId),
-        listResources({ supabase, userId, sort: 'newest', limit: 6, offset: 0 }),
-        listResources({ supabase, userId, resourceType: 'prompts', sort: 'newest', limit: 1, offset: 0 }),
+        // Fetch one consistent newest-first feed across every resource type.
+        // A separate prompts query could displace newer items or make the feed incomplete.
+        listResources({ supabase, userId, sort: 'newest', limit: 20, offset: 0 }),
         listResources({ supabase, userId, favouriteOnly: true, sort: 'newest', limit: 6, offset: 0 }),
         getAISettingsDTO(supabase, userId),
       ]);
-      const recentById = new Map([...recentRes.items, ...promptRes.items].map((item) => [item.id, item]));
-      const homeRecentResources = Array.from(recentById.values())
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
       res.json({
         categories,
-        recentResources: homeRecentResources,
+        recentResources: recentRes.items,
         favouriteResources: favRes.items,
         totalResources: recentRes.total,
         aiSettings,
