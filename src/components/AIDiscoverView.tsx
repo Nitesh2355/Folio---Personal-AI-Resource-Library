@@ -79,13 +79,15 @@ export const AIDiscoverView: React.FC<AIDiscoverViewProps> = ({
     e.preventDefault();
     const raw = addInput.trim();
     if (!raw) return;
-    const urlMatch = raw.match(/https?:\\/\\/[^\\s<>"']+/i);
+    const urlMatches = raw.match(/https?:\/\/[^\s<>"']+/gi) || [];
+    const urlMatch = urlMatches[0];
     if (!urlMatch) {
       setError('Please include the resource link. You can add a short note before or after the URL to guide AI.');
       return;
     }
     const url = urlMatch[0].replace(/[),.;!?]+$/, '');
-    const context = raw.replace(urlMatch[0], '').trim();
+    const context = raw.replace(urlMatch, '').trim();
+    const relatedUrl = urlMatches[1]?.replace(/[),.;!?]+$/, '');
     setAdding(true);
     setError(null);
     setAddStatus('Reading the link and checking your categories…');
@@ -96,6 +98,7 @@ export const AIDiscoverView: React.FC<AIDiscoverViewProps> = ({
       const description = suggestion?.description?.trim() || context.slice(0, 180) || extracted.description || 'Saved resource.';
       const saved = await api.createResource({
         url: extracted.url,
+        relatedUrl,
         title,
         description,
         resourceType: suggestion?.resourceType || extracted.resourceType,
@@ -193,6 +196,7 @@ export const AIDiscoverView: React.FC<AIDiscoverViewProps> = ({
           {!aiConfigured && <p className="text-xs text-amber-700 dark:text-amber-300">No AI provider is connected. Basic link details can still be saved; configure an API key for automatic AI organization.</p>}
         </form>
       ) : (
+      <>
       {/* Search Card */}
       <form
         onSubmit={handleSubmit}
@@ -241,7 +245,7 @@ export const AIDiscoverView: React.FC<AIDiscoverViewProps> = ({
           ))}
         </div>
       </form>
-
+      </>
       )}
       {/* Error */}
       {mode === 'search' && error && (
