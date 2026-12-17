@@ -754,7 +754,12 @@ async function createServerApp() {
     }
 
     try {
-      const raw = await extractUrlMetadata(parsed.data.url);
+      // Fetch page metadata and the user's category list concurrently to reduce waiting time.
+      const [raw, userCategories, aiConfig] = await Promise.all([
+        extractUrlMetadata(parsed.data.url),
+        listUserCategories(req.supabase!, req.profile!.id),
+        parsed.data.useAI ? resolveUserAIConfig(req.supabase!, req.profile!.id) : Promise.resolve(null),
+      ]);
       const duplicateResource = await findDuplicateResourceByUrl(
         req.supabase!,
         req.profile!.id,
@@ -765,13 +770,11 @@ async function createServerApp() {
       let aiNotice: string | null = null;
 
       if (parsed.data.useAI) {
-        const aiConfig = await resolveUserAIConfig(req.supabase!, req.profile!.id);
         if (!aiConfig) {
           aiNotice =
-            'AI suggestions are disabled because no AI provider is configured. Connect a Gemini or OpenAI key in Settings to enable smart categorization.';
+            'Connect an AI provider in Settings to automatically generate a title, short description, type, category and tags. Basic link metadata is shown for now.';
         } else {
           try {
-            const userCategories = await listUserCategories(req.supabase!, req.profile!.id);
             aiSuggested = await trackAIUsage(
               req.supabase!, req.profile!.id,
               { provider: aiConfig.provider, model: aiConfig.model, action: 'metadata' },
