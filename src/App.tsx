@@ -658,7 +658,15 @@ const AppContent: React.FC = () => {
       navigateTo({ nav: section });
       if (section === 'categories') {
         void api.getCategories()
-          .then((latestCategories) => setCategories(latestCategories))
+          .then((latestCategories) => {
+            setCategories(latestCategories);
+            if (user) {
+              saveOfflineSnapshot(user.uid, recentResources, latestCategories, {
+                favouriteResources,
+                totalResources,
+              });
+            }
+          })
           .catch((error) => {
             console.warn('Could not refresh categories:', error);
           });
@@ -1028,8 +1036,16 @@ const AppContent: React.FC = () => {
                   categories={categories}
                   onSelectCategory={(catId) => navigateTo({ nav: 'categories', categoryId: catId })}
                   onCategoriesChanged={(next) => {
+                    // Invalidate an in-flight overview response so it cannot overwrite
+                    // a just-created/edited/deleted category with an older snapshot.
                     overviewRequestIdRef.current += 1;
                     setCategories(next);
+                    if (user) {
+                      saveOfflineSnapshot(user.uid, recentResources, next, {
+                        favouriteResources,
+                        totalResources,
+                      });
+                    }
                     setRefreshTick((t) => t + 1);
                   }}
                   onToast={pushToast}
