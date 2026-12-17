@@ -574,11 +574,14 @@ export async function listResources(
     }
 
     if (params.sort === 'oldest') {
-      query = query.order('created_at', { ascending: true });
+      query = query.order('created_at', { ascending: true }).order('id', { ascending: true });
     } else if (params.sort === 'alpha') {
-      query = query.order('title', { ascending: true });
+      query = query.order('title', { ascending: true }).order('id', { ascending: true });
     } else {
-      query = query.order('created_at', { ascending: false });
+      // created_at can have identical values for resources saved close together.
+      // Use the monotonically increasing row ID as a deterministic tie-breaker,
+      // so the latest saved item always wins the first page.
+      query = query.order('created_at', { ascending: false }).order('id', { ascending: false });
     }
 
     const limit = Math.min(Math.max(params.limit ?? 100, 1), 500);
