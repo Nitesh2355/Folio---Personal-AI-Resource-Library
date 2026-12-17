@@ -385,6 +385,7 @@ export async function extractUrlMetadata(rawUrl: string): Promise<RawMetadataRes
             description?: string;
             topics?: string[];
             language?: string;
+            stargazers_count?: number;
           };
           if (data.full_name) {
             return {
@@ -392,7 +393,7 @@ export async function extractUrlMetadata(rawUrl: string): Promise<RawMetadataRes
               normalizedUrl,
               domain,
               title: data.full_name,
-              description: data.description || '',
+              description: [data.description || '', data.language ? `Language: ${data.language}.` : '', data.topics?.length ? `Topics: ${data.topics.slice(0, 8).join(', ')}.` : '', typeof data.stargazers_count === 'number' ? `GitHub stars: ${data.stargazers_count}.` : ''].filter(Boolean).join(' ').slice(0, 600),
               siteName: 'GitHub',
               author: owner,
               resourceType: 'github_repo',
