@@ -175,6 +175,7 @@ export const api = {
 
   createResource: (data: {
     url: string;
+    relatedUrl?: string;
     title: string;
     description: string;
     resourceType: ResourceType;
@@ -189,6 +190,7 @@ export const api = {
     id: number,
     data: Partial<{
       url: string;
+      relatedUrl: string;
       title: string;
       description: string;
       resourceType: ResourceType;
