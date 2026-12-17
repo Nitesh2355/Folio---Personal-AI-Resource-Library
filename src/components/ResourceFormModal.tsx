@@ -605,7 +605,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
               variant="secondary"
               onClick={() => void handleExtract(url, aiConfigured)}
               disabled={extracting || !url.trim()}
-              title={aiConfigured ? 'Fetch page details & AI suggestions' : 'Fetch page metadata'}
+              title={aiConfigured ? 'Fetch metadata and automatically organize title, type, category and tags with AI' : 'Fetch basic page metadata; connect an AI key for automatic categorization'}
               className="shrink-0"
             >
               {aiConfigured ? (
@@ -613,7 +613,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
               ) : (
                 <Wand2 className="w-3.5 h-3.5" />
               )}
-              <span>{extracting ? 'Fetching…' : aiConfigured ? 'Auto-fill' : 'Fetch'}</span>
+              <span>{extracting ? 'Analyzing…' : aiConfigured ? 'Auto-organize' : 'Fetch'}</span>
             </Button>
           </div>
 
@@ -638,6 +638,10 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
                 </button>
               )}
             </div>
+          )}
+
+          {aiConfigured && !extracting && !extractResult && !isEditing && (
+            <p className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">AI will suggest a clean title, short description, resource type, best-fit categories and searchable tags. Review everything before saving.</p>
           )}
 
           {extractResult?.limitedMetadata && extractResult.limitedReason && (
