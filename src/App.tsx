@@ -588,13 +588,50 @@ const AppContent: React.FC = () => {
   const handleResourceSaved = useCallback(
     (saved: ResourceDTO, isNew: boolean) => {
       resourceCacheRef.current.set(saved.id, saved);
+
+      // Optimistically put the saved item at the top of Home immediately.
+      // The overview request below then reconciles this with the server's canonical feed.
+      setRecentResources((prev) => {
+        const next = [saved, ...prev.filter((item) => item.id !== saved.id)]
+          .sort((a, b) => {
+            const dateDiff = new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+            return dateDiff || b.id - a.id;
+          })
+          .slice(0, 20);
+        if (user) {
+          saveOfflineSnapshot(user.uid, next, categories, {
+            favouriteResources,
+            totalResources: isNew ? totalResources + 1 : totalResources,
+          });
+        }
+        return next;
+      });
+
+      if (isNew) {
+        setTotalResources((count) => count + 1);
+        setCategories((prev) => {
+          const next = prev.map((category) =>
+            saved.categories.some((savedCategory) => savedCategory.id === category.id)
+              ? { ...category, resourceCount: category.resourceCount + 1 }
+              : category
+          );
+          if (user) {
+            saveOfflineSnapshot(user.uid, [saved, ...recentResources.filter((item) => item.id !== saved.id)].slice(0, 20), next, {
+              favouriteResources,
+              totalResources: totalResources + 1,
+            });
+          }
+          return next;
+        });
+      }
+
       setRefreshTick((t) => t + 1);
       void loadOverviewData();
       void refreshProfile();
       setDetailResource((prev) => (prev?.id === saved.id ? saved : prev));
       pushToast(isNew ? 'Resource saved to your library' : 'Resource updated');
     },
-    [loadOverviewData, refreshProfile, pushToast]
+    [user, categories, recentResources, favouriteResources, totalResources, loadOverviewData, refreshProfile, pushToast]
   );
 
   const handleAttachmentsChanged = useCallback(
