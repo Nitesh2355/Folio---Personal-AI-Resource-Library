@@ -542,10 +542,12 @@ async function createServerApp() {
     try {
       let urlFields: { url?: string; relatedUrl?: string | null; normalizedUrl?: string; domain?: string } = {};
       if (parsed.data.relatedUrl !== undefined) {
-        urlFields.relatedUrl = parsed.data.relatedUrl.trim() ? normalizeResourceUrl(parsed.data.relatedUrl).url : null;
+        const related = parsed.data.relatedUrl?.trim() ?? '';
+        urlFields.relatedUrl = related ? normalizeResourceUrl(related).url : null;
       }
       if (parsed.data.url) {
-        urlFields = normalizeResourceUrl(parsed.data.url);
+        const primaryFields = normalizeResourceUrl(parsed.data.url);
+        urlFields = { ...urlFields, ...primaryFields };
       }
       const updated = await updateResource(req.supabase!, req.profile!.id, id, {
         ...parsed.data,
