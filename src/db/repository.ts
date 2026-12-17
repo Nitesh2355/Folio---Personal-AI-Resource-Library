@@ -178,7 +178,12 @@ export async function listUserCategories(
     ]);
 
     if (catRes.error) throw catRes.error;
-    if (linkRes.error) throw linkRes.error;
+
+    // Category visibility must not depend on the optional resource-count query.
+    // If relation counts are temporarily unavailable, still return every category.
+    if (linkRes.error) {
+      console.warn('Could not load category resource counts:', linkRes.error.message);
+    }
 
     const counts = new Map<number, number>();
     for (const row of linkRes.data ?? []) {
