@@ -40,6 +40,31 @@ interface PendingUploadItem {
   error?: string;
 }
 
+
+async function compressImageFile(file: File): Promise<File> {
+  if (!file.type.startsWith('image/')) throw new Error('Only images can be compressed.');
+  const bitmap = await createImageBitmap(file);
+  try {
+    const maxDimension = 2400;
+    const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Image compression is not supported in this browser.');
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const outputType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((value) => value ? resolve(value) : reject(new Error('Could not compress this image.')), outputType, outputType === 'image/png' ? undefined : 0.82);
+    });
+    if (blob.size >= file.size) return file;
+    const name = file.name.replace(/\.[^.]+$/, '') + (outputType === 'image/png' ? '.png' : '.jpg');
+    return new File([blob], name, { type: outputType, lastModified: Date.now() });
+  } finally {
+    bitmap.close();
+  }
+}
+
 const ALLOWED_EXTENSIONS = new Set(['pdf', 'jpg', 'jpeg', 'png', 'webp']);
 
 function validateClientFile(file: File, maxBytes: number, maxMb: number): string | null {
@@ -226,6 +251,23 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
         )
       );
       return false;
+    }
+  };
+
+
+  const handleCompressQueuedImage = async (item: PendingUploadItem) => {
+    if (!item.file.type.startsWith('image/') || item.status === 'uploading') return;
+    setUploadQueue((prev) => prev.map((q) => q.localId === item.localId ? { ...q, status: 'uploading', error: undefined } : q));
+    try {
+      const compressed = await compressImageFile(item.file);
+      setUploadQueue((prev) => prev.map((q) => q.localId === item.localId ? {
+        ...q, file: compressed, status: 'queued', progress: 0,
+        error: compressed === item.file ? 'Already optimized — compression would not reduce this image.' : undefined,
+      } : q));
+    } catch (err) {
+      setUploadQueue((prev) => prev.map((q) => q.localId === item.localId ? {
+        ...q, status: 'error', error: err instanceof Error ? err.message : 'Image compression failed.',
+      } : q));
     }
   };
 
@@ -977,6 +1019,16 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
                         )}
                       </div>
                     </div>
+
+                    {item.file.type.startsWith('image/') && item.status !== 'uploading' && (
+                      <button
+                        type="button"
+                        onClick={() => void handleCompressQueuedImage(item)}
+                        className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-violet-600 hover:bg-violet-50 dark:text-violet-400 dark:hover:bg-violet-950/30"
+                      >
+                        <Wand2 className="w-3 h-3" /> Compress
+                      </button>
+                    )}
 
                     {item.status === 'uploading' && (
                       <progress
