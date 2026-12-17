@@ -168,6 +168,7 @@ export const ALLOWED_ATTACHMENT_ACCEPT =
 export interface ResourceDTO {
   id: number;
   url: string;
+  relatedUrl: string | null;
   normalizedUrl: string;
   title: string;
   description: string;
