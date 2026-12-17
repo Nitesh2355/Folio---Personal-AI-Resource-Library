@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Pencil,
+  Trash2,
   LayoutGrid,
   List as ListIcon,
   Plus,
@@ -15,7 +17,7 @@ import {
   type ResourceDTO,
   type ResourceType,
 } from '../shared/types';
-import { Button, Select } from './ui/Primitives';
+import { Button, Input, Modal, Select, Textarea } from './ui/Primitives';
 import { ResourceCard } from './ResourceCard';
 
 interface ResourceListViewProps {
@@ -30,6 +32,8 @@ interface ResourceListViewProps {
   onToggleFavourite: (resource: ResourceDTO) => void;
   onAddResource: () => void;
   onBack?: () => void;
+  onCategoryUpdated?: (category: CategoryDTO) => void;
+  onCategoryDeleted?: (categoryId: number) => void;
 }
 
 export const ResourceListView: React.FC<ResourceListViewProps> = ({
@@ -44,6 +48,8 @@ export const ResourceListView: React.FC<ResourceListViewProps> = ({
   onToggleFavourite,
   onAddResource,
   onBack,
+  onCategoryUpdated,
+  onCategoryDeleted,
 }) => {
   const [search, setSearch] = useState(initialSearch);
   const [debouncedSearch, setDebouncedSearch] = useState(initialSearch);
@@ -53,6 +59,12 @@ export const ResourceListView: React.FC<ResourceListViewProps> = ({
   const [selectedType, setSelectedType] = useState<string>('');
   const [sort, setSort] = useState<'newest' | 'oldest' | 'alpha'>('newest');
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
+  const [categoryEditOpen, setCategoryEditOpen] = useState(false);
+  const [categoryName, setCategoryName] = useState(title);
+  const [categoryDescription, setCategoryDescription] = useState(subtitle || '');
+  const [categorySaving, setCategorySaving] = useState(false);
+  const [categoryError, setCategoryError] = useState<string | null>(null);
+  const [confirmCategoryDelete, setConfirmCategoryDelete] = useState(false);
 
   const [resources, setResources] = useState<ResourceDTO[]>([]);
   const [total, setTotal] = useState(0);
@@ -138,6 +150,32 @@ export const ResourceListView: React.FC<ResourceListViewProps> = ({
     };
   }, [fetchResources, refreshTick]);
 
+  const currentCategory = lockedCategoryId ? categories.find((category) => category.id === lockedCategoryId) : undefined;
+
+  const saveCategoryDetails = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!lockedCategoryId || !categoryName.trim()) return;
+    setCategorySaving(true);
+    setCategoryError(null);
+    try {
+      const updated = await api.updateCategory(lockedCategoryId, { name: categoryName.trim(), description: categoryDescription.trim() });
+      onCategoryUpdated?.(updated);
+      setCategoryEditOpen(false);
+    } catch (err) { setCategoryError(err instanceof Error ? err.message : 'Could not update category.'); }
+    finally { setCategorySaving(false); }
+  };
+
+  const deleteCurrentCategory = async () => {
+    if (!lockedCategoryId) return;
+    setCategorySaving(true);
+    try {
+      await api.deleteCategory(lockedCategoryId);
+      onCategoryDeleted?.(lockedCategoryId);
+      onBack?.();
+    } catch (err) { setCategoryError(err instanceof Error ? err.message : 'Could not delete category.'); }
+    finally { setCategorySaving(false); setConfirmCategoryDelete(false); }
+  };
+
   const hasActiveFilters = Boolean(
     debouncedSearch || (!lockedCategoryId && selectedCategory) || selectedType
   );
@@ -181,10 +219,18 @@ export const ResourceListView: React.FC<ResourceListViewProps> = ({
           )}
         </div>
 
-        <Button variant="primary" onClick={onAddResource} className="w-full sm:w-auto shrink-0">
+        <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+          {lockedCategoryId && (
+            <>
+              <Button variant="secondary" onClick={() => { setCategoryName(currentCategory?.name || title); setCategoryDescription(currentCategory?.description || subtitle || ''); setCategoryError(null); setCategoryEditOpen(true); }}><Pencil className="w-4 h-4" /><span>Edit</span></Button>
+              <Button variant="danger" onClick={() => setConfirmCategoryDelete(true)}><Trash2 className="w-4 h-4" /><span>Delete</span></Button>
+            </>
+          )}
+          <Button variant="primary" onClick={onAddResource} className="flex-1 sm:flex-none shrink-0">
           <Plus className="w-4 h-4" />
           <span>Save resource</span>
-        </Button>
+          </Button>
+        </div>
       </div>
 
       {/* Unified Filter & Search Toolbar */}
@@ -439,6 +485,18 @@ export const ResourceListView: React.FC<ResourceListViewProps> = ({
           )}
         </>
       )}
+      <Modal open={categoryEditOpen} onClose={() => setCategoryEditOpen(false)} title="Edit category" subtitle="Update this category's name or description." maxWidth="max-w-md">
+        <form onSubmit={saveCategoryDetails} className="space-y-4">
+          <div><label className="block text-xs font-medium mb-1.5">Name</label><Input value={categoryName} onChange={(event) => setCategoryName(event.target.value)} required maxLength={60} /></div>
+          <div><label className="block text-xs font-medium mb-1.5">Description (optional)</label><Textarea rows={3} value={categoryDescription} onChange={(event) => setCategoryDescription(event.target.value)} maxLength={200} /></div>
+          {categoryError && <p role="alert" className="text-xs text-red-600">{categoryError}</p>}
+          <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setCategoryEditOpen(false)}>Cancel</Button><Button type="submit" variant="primary" disabled={categorySaving}>{categorySaving ? 'Saving…' : 'Save changes'}</Button></div>
+        </form>
+      </Modal>
+      <Modal open={confirmCategoryDelete} onClose={() => setConfirmCategoryDelete(false)} title="Delete category?" subtitle="Saved resources will remain in your library; only this category will be removed." maxWidth="max-w-sm">
+        {categoryError && <p role="alert" className="text-xs text-red-600 mb-3">{categoryError}</p>}
+        <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setConfirmCategoryDelete(false)}>Cancel</Button><Button variant="danger" disabled={categorySaving} onClick={() => void deleteCurrentCategory()}>{categorySaving ? 'Deleting…' : 'Delete category'}</Button></div>
+      </Modal>
     </div>
   );
 };
