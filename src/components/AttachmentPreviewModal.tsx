@@ -125,62 +125,21 @@ export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-4xl max-h-[94dvh] flex flex-col bg-white dark:bg-[#12141B] border border-neutral-200/90 dark:border-[#242836] rounded-t-2xl sm:rounded-2xl shadow-[0_24px_64px_-12px_rgba(15,23,42,0.35)] overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-neutral-200/80 dark:border-[#222633]">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8.5 h-8.5 rounded-xl flex items-center justify-center shrink-0 bg-neutral-100 text-neutral-600 dark:bg-[#191D28] dark:text-neutral-300">
-              {isPdf ? <FileText className="w-4 h-4" /> : <ImageIcon className="w-4 h-4" />}
-            </div>
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 truncate">
-                {attachment.fileName}
-              </h3>
-              <p className="text-[11px] text-neutral-500 dark:text-neutral-400 font-mono tabular-nums">
-                {getAttachmentTypeLabel(attachment.fileType)} · {formatFileSize(attachment.fileSize)} ·{' '}
-                {formatShortDate(attachment.createdAt)}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            {signedUrl && (
-              <a
-                href={signedUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hidden sm:inline-flex items-center justify-center gap-1.5 h-8.5 px-3 rounded-lg text-xs font-medium bg-white text-neutral-700 border border-neutral-200/90 hover:bg-neutral-50 dark:bg-[#161923] dark:text-neutral-200 dark:border-[#262B38] dark:hover:bg-[#1C202C] transition-colors"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                <span>Open</span>
-              </a>
-            )}
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => void handleDownload()}
-              disabled={downloading}
-            >
-              {downloading ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Download className="w-3.5 h-3.5" />
-              )}
-              <span className="hidden sm:inline">Download</span>
-            </Button>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close preview"
-              className="h-9 w-9 flex items-center justify-center rounded-xl text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:text-neutral-100 dark:hover:bg-[#1B1F2B] transition-colors cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+      <div className="w-full max-w-6xl h-[100dvh] sm:h-auto sm:max-h-[97dvh] flex flex-col bg-white dark:bg-[#12141B] border border-neutral-200/90 dark:border-[#242836] rounded-none sm:rounded-2xl shadow-[0_24px_64px_-12px_rgba(15,23,42,0.35)] overflow-hidden">
+        {/* Minimal top bar: keep the image as the focus. */}
+        <div className="flex items-center justify-end px-3 sm:px-4 py-2 border-b border-neutral-200/80 dark:border-[#222633] shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close preview"
+            className="h-9 w-9 flex items-center justify-center rounded-xl text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:text-neutral-100 dark:hover:bg-[#1B1F2B] transition-colors cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-auto p-4 sm:p-5 bg-neutral-50/80 dark:bg-[#0A0B0F] flex flex-col items-center justify-center min-h-[320px]">
+        <div className="flex-1 min-h-0 overflow-auto p-2 sm:p-4 bg-neutral-50/80 dark:bg-[#0A0B0F] flex flex-col items-center justify-center">
           {loading && (
             <div className="flex flex-col items-center gap-2.5 py-16 text-neutral-500 dark:text-neutral-400">
               <Loader2 className="w-5 h-5 animate-spin text-violet-600 dark:text-violet-400" />
@@ -203,7 +162,7 @@ export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({
             <img
               src={signedUrl}
               alt={attachment.fileName}
-              className="max-h-[72vh] max-w-full object-contain rounded-lg border border-neutral-200/80 dark:border-[#23262F] bg-white dark:bg-[#12141A]"
+              className="w-full h-full max-h-[calc(100dvh-150px)] sm:max-h-[calc(97dvh-150px)] object-contain rounded-lg bg-white dark:bg-[#12141A]"
             />
           )}
 
@@ -212,7 +171,7 @@ export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({
               <iframe
                 src={signedUrl}
                 title={attachment.fileName}
-                className="w-full h-[65vh] sm:h-[70vh] rounded-lg border border-neutral-200 dark:border-[#23262F] bg-white"
+                className="w-full h-[calc(100dvh-170px)] sm:h-[calc(97dvh-170px)] rounded-lg border border-neutral-200 dark:border-[#23262F] bg-white"
               />
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500 dark:text-neutral-400">
                 <span>Inline PDF viewer powered by a temporary private link.</span>
@@ -228,6 +187,45 @@ export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({
               </div>
             </div>
           )}
+        </div>
+
+        {/* File details and actions stay below the preview. */}
+        <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-5 py-3 border-t border-neutral-200/80 dark:border-[#222633] bg-white dark:bg-[#12141B]">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 bg-neutral-100 text-neutral-600 dark:bg-[#191D28] dark:text-neutral-300">
+              {isPdf ? <FileText className="w-4 h-4" /> : <ImageIcon className="w-4 h-4" />}
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 truncate" title={attachment.fileName}>
+                {attachment.fileName}
+              </h3>
+              <p className="text-[11px] text-neutral-500 dark:text-neutral-400 font-mono tabular-nums">
+                {getAttachmentTypeLabel(attachment.fileType)} · {formatFileSize(attachment.fileSize)} · {formatShortDate(attachment.createdAt)}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {signedUrl && (
+              <a
+                href={signedUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg text-xs font-medium bg-white text-neutral-700 border border-neutral-200/90 hover:bg-neutral-50 dark:bg-[#161923] dark:text-neutral-200 dark:border-[#262B38] dark:hover:bg-[#1C202C] transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Open</span>
+              </a>
+            )}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void handleDownload()}
+              disabled={downloading}
+            >
+              {downloading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+              <span>Download</span>
+            </Button>
+          </div>
         </div>
       </div>
     </div>
