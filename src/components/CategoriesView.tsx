@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ChevronRight, Folder, Pencil, Plus, Trash2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ChevronRight, Folder, Pencil, Plus, Trash2, Grid2X2, List, LayoutGrid } from 'lucide-react';
 import { api } from '../lib/api';
 import type { CategoryDTO } from '../shared/types';
 import { Button, Input, Modal, Textarea } from './ui/Primitives';
@@ -26,6 +26,18 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
 
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+
+  type CategoryViewStyle = 'grid' | 'list' | 'compact';
+  const [viewStyle, setViewStyle] = useState<CategoryViewStyle>(() => {
+    try {
+      const saved = window.localStorage.getItem('folio-category-view-style');
+      return saved === 'list' || saved === 'compact' ? saved : 'grid';
+    } catch { return 'grid'; }
+  });
+
+  useEffect(() => {
+    try { window.localStorage.setItem('folio-category-view-style', viewStyle); } catch {}
+  }, [viewStyle]);
 
   const openCreate = () => {
     setEditing(null);
@@ -107,10 +119,14 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
           </p>
         </div>
 
-        <Button variant="primary" onClick={openCreate} className="w-full sm:w-auto shrink-0">
-          <Plus className="w-4 h-4" />
-          <span>New category</span>
-        </Button>
+        <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+          <div className="inline-flex items-center gap-0.5 p-1 rounded-xl border border-neutral-200/80 dark:border-[#292E3E] bg-neutral-100/80 dark:bg-[#171A24]" role="group" aria-label="Category viewing style">
+            <button type="button" onClick={() => setViewStyle('grid')} aria-label="Grid view" aria-pressed={viewStyle === 'grid'} title="Grid view" className={`h-8 w-8 rounded-lg flex items-center justify-center ${viewStyle === 'grid' ? 'bg-white text-violet-700 shadow-sm dark:bg-[#292438] dark:text-violet-300' : 'text-neutral-500'}`}><Grid2X2 className="w-4 h-4" /></button>
+            <button type="button" onClick={() => setViewStyle('list')} aria-label="List view" aria-pressed={viewStyle === 'list'} title="List view" className={`h-8 w-8 rounded-lg flex items-center justify-center ${viewStyle === 'list' ? 'bg-white text-violet-700 shadow-sm dark:bg-[#292438] dark:text-violet-300' : 'text-neutral-500'}`}><List className="w-4 h-4" /></button>
+            <button type="button" onClick={() => setViewStyle('compact')} aria-label="Compact view" aria-pressed={viewStyle === 'compact'} title="Compact view" className={`h-8 w-8 rounded-lg flex items-center justify-center ${viewStyle === 'compact' ? 'bg-white text-violet-700 shadow-sm dark:bg-[#292438] dark:text-violet-300' : 'text-neutral-500'}`}><LayoutGrid className="w-4 h-4" /></button>
+          </div>
+          <Button variant="primary" onClick={openCreate} className="flex-1 sm:flex-none"><Plus className="w-4 h-4" /><span>New category</span></Button>
+        </div>
       </div>
 
       {/* Category Grid */}
@@ -133,13 +149,13 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className={viewStyle === "grid" ? "grid grid-cols-1 sm:grid-cols-2 gap-3" : viewStyle === "list" ? "flex flex-col gap-2" : "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2"}>
           {categories.map((cat) => {
             const isConfirming = confirmDeleteId === cat.id;
             return (
               <div
                 key={cat.id}
-                className="group flex flex-col justify-between p-4 sm:p-5 rounded-2xl border border-neutral-200/85 dark:border-[#222633] bg-white dark:bg-[#12141B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-violet-300/90 hover:shadow-[0_8px_24px_-10px_rgba(109,40,217,0.12)] dark:hover:border-violet-500/35 dark:hover:bg-[#151822] transition-all"
+                className={`group flex ${viewStyle === "list" ? "sm:flex-row sm:items-center sm:gap-4" : "flex-col justify-between"} ${viewStyle === "compact" ? "p-3 min-h-[132px]" : "p-4 sm:p-5"} rounded-2xl border border-neutral-200/85 dark:border-[#222633] bg-white dark:bg-[#12141B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-violet-300/90 hover:shadow-[0_8px_24px_-10px_rgba(109,40,217,0.12)] dark:hover:border-violet-500/35 dark:hover:bg-[#151822] transition-all`}
               >
                 <div className="flex items-start justify-between gap-3">
                   <button
@@ -182,7 +198,7 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
                   )}
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-neutral-100 dark:border-[#1E222E] flex items-center justify-between gap-2">
+                <div className={`mt-4 pt-3 border-t border-neutral-100 dark:border-[#1E222E] flex items-center justify-between gap-2 ${viewStyle === "list" ? "sm:mt-0 sm:pt-0 sm:border-t-0 sm:w-48 sm:shrink-0" : ""} ${viewStyle === "compact" ? "mt-2 pt-2" : ""}`}>
                   {isConfirming ? (
                     <div className="w-full flex items-center justify-between gap-2">
                       <span className="text-xs font-medium text-red-700 dark:text-red-300">
