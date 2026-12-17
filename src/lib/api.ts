@@ -120,6 +120,7 @@ async function request<T>(
 
 export const api = {
   getOverview: () => request<OverviewDTO>('/api/overview'),
+  getCategories: async () => (await request<{ categories: CategoryDTO[] }>('/api/categories')).categories,
 
   getProfile: () => request<UserProfileDTO>('/api/me'),
   updateProfile: (data: { displayName?: string; themePreference?: ThemePreference }) =>
