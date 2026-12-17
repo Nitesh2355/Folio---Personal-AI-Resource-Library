@@ -25,6 +25,28 @@ import {
   triggerAttachmentDownload,
 } from './AttachmentPreviewModal';
 
+
+const AttachmentThumbnail: React.FC<{ attachment: AttachmentDTO }> = ({ attachment }) => {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    if (!attachment.fileType.startsWith('image/')) return;
+    api.getAttachmentSignedUrl(attachment.id, false)
+      .then((result) => { if (active) setUrl(result.url); })
+      .catch(() => { if (active) setUrl(null); });
+    return () => { active = false; };
+  }, [attachment.id, attachment.fileType]);
+
+  if (!attachment.fileType.startsWith('image/')) {
+    return <div className="w-14 h-14 rounded-lg flex items-center justify-center shrink-0 bg-white dark:bg-[#1E2230] border border-neutral-200/80 dark:border-[#292E3E] text-neutral-500"><FileText className="w-5 h-5" /></div>;
+  }
+  return (
+    <div className="w-14 h-14 rounded-lg overflow-hidden shrink-0 bg-neutral-100 dark:bg-[#1E2230] border border-neutral-200/80 dark:border-[#292E3E] flex items-center justify-center">
+      {url ? <img src={url} alt={attachment.fileName} loading="lazy" className="w-full h-full object-cover" /> : <ImageIcon className="w-5 h-5 text-neutral-400" />}
+    </div>
+  );
+};
+
 interface ResourceDetailModalProps {
   resource: ResourceDTO | null;
   onClose: () => void;
@@ -296,13 +318,7 @@ export const ResourceDetailModal: React.FC<ResourceDetailModalProps> = ({
                         onClick={() => setPreviewAttachment(att)}
                         className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer group"
                       >
-                        <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-white dark:bg-[#1E2230] border border-neutral-200/80 dark:border-[#292E3E] text-neutral-500 dark:text-neutral-400 group-hover:text-violet-600 dark:group-hover:text-violet-400 transition-colors">
-                          {isPdf ? (
-                            <FileText className="w-4 h-4" />
-                          ) : (
-                            <ImageIcon className="w-4 h-4" />
-                          )}
-                        </div>
+                        <AttachmentThumbnail attachment={att} />
                         <div className="min-w-0">
                           <p className="text-xs font-medium text-neutral-900 dark:text-neutral-100 truncate group-hover:text-violet-700 dark:group-hover:text-violet-300 transition-colors">
                             {att.fileName}
