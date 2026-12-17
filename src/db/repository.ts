@@ -729,7 +729,7 @@ async function syncResourceRelations(
 
 export interface SaveResourceInput {
   url: string;
-  relatedUrl?: string;
+  relatedUrl?: string | null;
   normalizedUrl: string;
   domain: string;
   title: string;
