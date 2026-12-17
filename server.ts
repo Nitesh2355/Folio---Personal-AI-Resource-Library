@@ -83,6 +83,7 @@ const RESOURCE_TYPE_ENUM = z.enum([
 
 const createResourceSchema = z.object({
   url: z.string().max(2048),
+  relatedUrl: z.string().max(2048).optional().default(''),
   title: z.string().min(1).max(200),
   description: z.string().max(2000).optional().default(''),
   resourceType: RESOURCE_TYPE_ENUM.optional().default('website'),
@@ -510,8 +511,10 @@ async function createServerApp() {
           domain: 'prompts',
         };
       }
+      const relatedUrl = parsed.data.relatedUrl?.trim() ? normalizeResourceUrl(parsed.data.relatedUrl).url : null;
       const created = await createResource(req.supabase!, req.profile!.id, {
         ...parsed.data,
+        relatedUrl,
         url: normalized.url,
         normalizedUrl: normalized.normalizedUrl,
         domain: normalized.domain,
@@ -537,7 +540,10 @@ async function createServerApp() {
       return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid update payload.' });
     }
     try {
-      let urlFields: { url?: string; normalizedUrl?: string; domain?: string } = {};
+      let urlFields: { url?: string; relatedUrl?: string | null; normalizedUrl?: string; domain?: string } = {};
+      if (parsed.data.relatedUrl !== undefined) {
+        urlFields.relatedUrl = parsed.data.relatedUrl.trim() ? normalizeResourceUrl(parsed.data.relatedUrl).url : null;
+      }
       if (parsed.data.url) {
         urlFields = normalizeResourceUrl(parsed.data.url);
       }
