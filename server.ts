@@ -83,7 +83,7 @@ const RESOURCE_TYPE_ENUM = z.enum([
 
 const createResourceSchema = z.object({
   url: z.string().max(2048),
-  relatedUrl: z.string().max(2048).optional().default(''),
+  relatedUrl: z.string().max(2048).nullable().optional().default(''),
   title: z.string().min(1).max(200),
   description: z.string().max(2000).optional().default(''),
   resourceType: RESOURCE_TYPE_ENUM.optional().default('website'),
