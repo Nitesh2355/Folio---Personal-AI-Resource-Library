@@ -1047,6 +1047,8 @@ const AppContent: React.FC = () => {
                   onToggleFavourite={handleToggleFavourite}
                   onAddResource={() => handleOpenAddResource(activeCategoryId)}
                   onBack={handleBackToCategories}
+                  onCategoryUpdated={(updated) => setCategories((prev) => prev.map((category) => category.id === updated.id ? updated : category))}
+                  onCategoryDeleted={(categoryId) => setCategories((prev) => prev.filter((category) => category.id !== categoryId))}
                 />
               )}
 
