@@ -652,6 +652,13 @@ const AppContent: React.FC = () => {
   const handleNavClick = useCallback(
     (section: NavSection) => {
       navigateTo({ nav: section });
+      if (section === 'categories') {
+        void api.getCategories()
+          .then((latestCategories) => setCategories(latestCategories))
+          .catch((error) => {
+            console.warn('Could not refresh categories:', error);
+          });
+      }
     },
     [navigateTo]
   );
