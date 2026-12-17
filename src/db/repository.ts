@@ -34,6 +34,7 @@ interface ResourceRow {
   id: number;
   user_id: string;
   url: string;
+  related_url: string | null;
   normalized_url: string;
   title: string;
   description: string;
@@ -452,6 +453,7 @@ async function hydrateResources(
     return {
       id,
       url: r.url,
+      relatedUrl: r.related_url ?? null,
       normalizedUrl: r.normalized_url,
       title: r.title,
       description: r.description ?? '',
@@ -505,7 +507,7 @@ export async function listResources(
     let query = supabase
       .from('resources')
       .select(
-        'id, user_id, url, normalized_url, title, description, domain, resource_type, personal_notes, is_favourite, metadata, created_at, updated_at',
+        'id, user_id, url, related_url, normalized_url, title, description, domain, resource_type, personal_notes, is_favourite, metadata, created_at, updated_at',
         { count: 'exact' }
       )
       .eq('user_id', userId);
@@ -602,7 +604,7 @@ export async function getResourceById(
     const { data, error } = await supabase
       .from('resources')
       .select(
-        'id, user_id, url, normalized_url, title, description, domain, resource_type, personal_notes, is_favourite, metadata, created_at, updated_at'
+        'id, user_id, url, related_url, normalized_url, title, description, domain, resource_type, personal_notes, is_favourite, metadata, created_at, updated_at'
       )
       .eq('id', resourceId)
       .eq('user_id', userId)
@@ -727,6 +729,7 @@ async function syncResourceRelations(
 
 export interface SaveResourceInput {
   url: string;
+  relatedUrl?: string;
   normalizedUrl: string;
   domain: string;
   title: string;
@@ -750,6 +753,7 @@ export async function createResource(
       .insert({
         user_id: userId,
         url: input.url,
+        related_url: input.relatedUrl?.trim() || null,
         normalized_url: input.normalizedUrl,
         domain: input.domain,
         title: input.title.trim(),
@@ -760,7 +764,7 @@ export async function createResource(
         metadata: input.metadata ?? {},
       })
       .select(
-        'id, user_id, url, normalized_url, title, description, domain, resource_type, personal_notes, is_favourite, metadata, created_at, updated_at'
+        'id, user_id, url, related_url, normalized_url, title, description, domain, resource_type, personal_notes, is_favourite, metadata, created_at, updated_at'
       )
       .single();
 
@@ -784,7 +788,7 @@ export async function updateResource(
     const { data: existing, error: findErr } = await supabase
       .from('resources')
       .select(
-        'id, user_id, url, normalized_url, title, description, domain, resource_type, personal_notes, is_favourite, metadata, created_at, updated_at'
+        'id, user_id, url, related_url, normalized_url, title, description, domain, resource_type, personal_notes, is_favourite, metadata, created_at, updated_at'
       )
       .eq('id', resourceId)
       .eq('user_id', userId)
@@ -795,6 +799,7 @@ export async function updateResource(
 
     const patch: Record<string, unknown> = {};
     if (input.url !== undefined) patch.url = input.url;
+    if (input.relatedUrl !== undefined) patch.related_url = input.relatedUrl?.trim() || null;
     if (input.normalizedUrl !== undefined) patch.normalized_url = input.normalizedUrl;
     if (input.domain !== undefined) patch.domain = input.domain;
     if (input.title !== undefined) patch.title = input.title.trim();
@@ -812,7 +817,7 @@ export async function updateResource(
         .eq('id', resourceId)
         .eq('user_id', userId)
         .select(
-          'id, user_id, url, normalized_url, title, description, domain, resource_type, personal_notes, is_favourite, metadata, created_at, updated_at'
+          'id, user_id, url, related_url, normalized_url, title, description, domain, resource_type, personal_notes, is_favourite, metadata, created_at, updated_at'
         )
         .single();
       if (updErr) throw updErr;
