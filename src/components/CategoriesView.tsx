@@ -155,13 +155,13 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
             return (
               <div
                 key={cat.id}
-                className={`group flex flex-col justify-between ${viewStyle === "compact" ? "p-3 min-h-[132px]" : "p-4 sm:p-5"} rounded-2xl border border-neutral-200/85 dark:border-[#222633] bg-white dark:bg-[#12141B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-violet-300/90 hover:shadow-[0_8px_24px_-10px_rgba(109,40,217,0.12)] dark:hover:border-violet-500/35 dark:hover:bg-[#151822] transition-all`}
+                className={`group flex ${viewStyle === "list" ? "flex-row items-center gap-3 p-3" : "flex-col justify-between"} ${viewStyle === "compact" ? "p-3 min-h-[132px]" : viewStyle === "grid" ? "p-4 sm:p-5" : ""} rounded-2xl border border-neutral-200/85 dark:border-[#222633] bg-white dark:bg-[#12141B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-violet-300/90 hover:shadow-[0_8px_24px_-10px_rgba(109,40,217,0.12)] dark:hover:border-violet-500/35 dark:hover:bg-[#151822] transition-all`}
               >
-                <div className={`flex items-start justify-between gap-3 ${viewStyle === "list" ? "min-w-0" : ""}`}>
+                <div className={`flex items-start justify-between gap-3 ${viewStyle === "list" ? "flex-1 min-w-0 items-center" : ""}`}>
                   <button
                     type="button"
                     onClick={() => onSelectCategory(cat.id)}
-                    className="flex items-start gap-3 min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/35 rounded-lg"
+                    className={`flex ${viewStyle === "list" ? "items-center" : "items-start"} gap-3 min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/35 rounded-lg`}
                   >
                     <div className="w-9 h-9 rounded-xl bg-neutral-100/90 text-neutral-500 group-hover:bg-violet-50 group-hover:text-violet-600 dark:bg-[#181C26] dark:text-neutral-400 dark:group-hover:bg-violet-500/15 dark:group-hover:text-violet-300 flex items-center justify-center shrink-0 transition-colors">
                       <Folder className="w-4 h-4" />
@@ -170,7 +170,7 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
                       <div className="text-[14.5px] font-semibold text-neutral-900 dark:text-neutral-100 group-hover:text-violet-700 dark:group-hover:text-violet-300 truncate transition-colors">
                         {cat.name}
                       </div>
-                      <p className="text-xs text-neutral-500 dark:text-neutral-400 line-clamp-2 mt-0.5 leading-relaxed">
+                      <p className={`text-xs text-neutral-500 dark:text-neutral-400 ${viewStyle === "list" ? "truncate" : "line-clamp-2"} mt-0.5 leading-relaxed ${viewStyle === "list" ? "hidden sm:block" : ""}`}>
                         {cat.description || 'No description added.'}
                       </p>
                     </div>
@@ -198,7 +198,7 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
                   )}
                 </div>
 
-                <div className={`mt-3 pt-3 border-t border-neutral-100 dark:border-[#1E222E] flex items-center justify-between gap-3 ${viewStyle === "compact" ? "mt-2 pt-2" : ""}` }>
+                <div className={`flex items-center justify-between gap-3 ${viewStyle === "list" ? "mt-0 pt-0 border-0 w-auto shrink-0" : "mt-3 pt-3 border-t border-neutral-100 dark:border-[#1E222E]"} ${viewStyle === "compact" ? "mt-2 pt-2" : ""}` }>
                   {isConfirming ? (
                     <div className="w-full flex items-center justify-between gap-2">
                       <span className="text-xs font-medium text-red-700 dark:text-red-300">
