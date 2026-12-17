@@ -7,6 +7,7 @@ export type ResourceType =
   | 'article'
   | 'tutorial'
   | 'software'
+  | 'prompts'
   | 'other';
 
 export const RESOURCE_TYPES: { value: ResourceType; label: string; shortLabel: string }[] = [
@@ -18,6 +19,7 @@ export const RESOURCE_TYPES: { value: ResourceType; label: string; shortLabel: s
   { value: 'article', label: 'Article', shortLabel: 'Article' },
   { value: 'tutorial', label: 'Tutorial', shortLabel: 'Tutorial' },
   { value: 'software', label: 'Software', shortLabel: 'Software' },
+  { value: 'prompts', label: 'Prompts', shortLabel: 'Prompts' },
   { value: 'other', label: 'Other', shortLabel: 'Other' },
 ];
 
