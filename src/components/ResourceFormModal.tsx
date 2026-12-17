@@ -115,6 +115,9 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
   const [description, setDescription] = useState('');
   const [resourceType, setResourceType] = useState<ResourceType>('website');
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<number[]>([]);
+  const isPromptCategorySelected = selectedCategoryIds.some((id) =>
+    categories.some((category) => category.id === id && category.name.trim().toLowerCase() === 'prompts')
+  );
   const [tags, setTags] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState('');
   const [personalNotes, setPersonalNotes] = useState('');
@@ -463,8 +466,8 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
     setAttachmentNotice(null);
 
     const trimmedUrl = url.trim();
-    if (!trimmedUrl) {
-      setError('URL is required.');
+    if (!trimmedUrl && !isPromptCategorySelected) {
+      setError('URL is required for this category.');
       return;
     }
     if (trimmedUrl.length > 2048) {
@@ -482,7 +485,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
       finalTags = Array.from(new Set([...finalTags, ...extra])).slice(0, 15);
     }
 
-    const fallbackHost = trimmedUrl.replace(/^https?:\/\//i, '').split('/')[0] || 'Saved Resource';
+    const fallbackHost = trimmedUrl ? (trimmedUrl.replace(/^https?:\/\//i, '').split('/')[0] || 'Saved Resource') : 'Prompt';
     const finalTitle = (title.trim() || fallbackHost).slice(0, 200);
     const finalDescription = description.trim().slice(0, 2000);
     const finalNotes = personalNotes.trim().slice(0, 10000);
@@ -567,12 +570,12 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
         {/* URL + Extract */}
         <div>
           <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
-            URL <span className="text-red-500">*</span>
+            URL {isPromptCategorySelected ? <span className="text-neutral-400 font-normal">(optional for Prompts)</span> : <span className="text-red-500">*</span>}
           </label>
           <div className="flex flex-col sm:flex-row gap-2">
             <Input
               type="text"
-              placeholder="https://github.com/..."
+              placeholder={isPromptCategorySelected ? 'Optional — add a reference link if available' : 'https://github.com/...'}
               value={url}
               maxLength={2048}
               onChange={(e) => setUrl(e.target.value)}
@@ -582,7 +585,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
                   setTimeout(() => void handleExtract(pasted, aiConfigured), 60);
                 }
               }}
-              required
+              required={!isPromptCategorySelected}
               autoFocus={!isEditing}
             />
             <Button
