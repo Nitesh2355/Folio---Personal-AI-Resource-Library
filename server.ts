@@ -77,6 +77,7 @@ const RESOURCE_TYPE_ENUM = z.enum([
   'article',
   'tutorial',
   'software',
+  'prompts',
   'other',
 ]);
 
