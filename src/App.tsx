@@ -119,6 +119,7 @@ const AppContent: React.FC = () => {
   const previousBaseRouteRef = useRef<FolioRouteState | null>(null);
   const overlayPushedRef = useRef<boolean>(false);
   const resourceCacheRef = useRef<Map<number, ResourceDTO>>(new Map());
+  const overviewRequestIdRef = useRef(0);
   const wasSignedInRef = useRef<boolean>(false);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -422,6 +423,7 @@ const AppContent: React.FC = () => {
     async (options?: { hydrateCacheFirst?: boolean }) => {
       if (!user) return;
       const uid = user.uid;
+      const requestId = ++overviewRequestIdRef.current;
       let hydratedFromCache = false;
 
       if (options?.hydrateCacheFirst) {
@@ -442,6 +444,7 @@ const AppContent: React.FC = () => {
       try {
         setOverviewError(null);
         const overview = await api.getOverview();
+        if (requestId !== overviewRequestIdRef.current) return;
         setCategories(overview.categories);
         setRecentResources(overview.recentResources);
         setFavouriteResources(overview.favouriteResources);
@@ -454,6 +457,7 @@ const AppContent: React.FC = () => {
           totalResources: overview.totalResources,
         });
       } catch (err) {
+        if (requestId !== overviewRequestIdRef.current) return;
         if (!hydratedFromCache) {
           const cached = loadOfflineSnapshot(uid);
           if (cached) {
@@ -473,7 +477,7 @@ const AppContent: React.FC = () => {
           }
         }
       } finally {
-        setInitialLoading(false);
+        if (requestId === overviewRequestIdRef.current) setInitialLoading(false);
       }
     },
     [user, cacheResources]
@@ -1024,6 +1028,7 @@ const AppContent: React.FC = () => {
                   categories={categories}
                   onSelectCategory={(catId) => navigateTo({ nav: 'categories', categoryId: catId })}
                   onCategoriesChanged={(next) => {
+                    overviewRequestIdRef.current += 1;
                     setCategories(next);
                     setRefreshTick((t) => t + 1);
                   }}
