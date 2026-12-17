@@ -81,7 +81,7 @@ const RESOURCE_TYPE_ENUM = z.enum([
 ]);
 
 const createResourceSchema = z.object({
-  url: z.string().min(3).max(2048),
+  url: z.string().max(2048),
   title: z.string().min(1).max(200),
   description: z.string().max(2000).optional().default(''),
   resourceType: RESOURCE_TYPE_ENUM.optional().default('website'),
@@ -479,7 +479,32 @@ async function createServerApp() {
       return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid resource data.' });
     }
     try {
-      const normalized = normalizeResourceUrl(parsed.data.url);
+      let normalized: { url: string; normalizedUrl: string; domain: string };
+      if (parsed.data.url.trim()) {
+        normalized = normalizeResourceUrl(parsed.data.url);
+      } else {
+        const categoryIds = parsed.data.categoryIds ?? [];
+        if (categoryIds.length === 0) {
+          return res.status(400).json({ error: 'A URL is required unless this resource is saved in the Prompts category.' });
+        }
+        const { data: promptCategories, error: categoryError } = await req.supabase!
+          .from('categories')
+          .select('id, name')
+          .eq('user_id', req.profile!.id)
+          .in('id', categoryIds);
+        if (categoryError) throw categoryError;
+        const isPromptCategory = (promptCategories ?? []).some(
+          (category) => category.name.trim().toLowerCase() === 'prompts'
+        );
+        if (!isPromptCategory) {
+          return res.status(400).json({ error: 'A URL is required for this category.' });
+        }
+        normalized = {
+          url: '',
+          normalizedUrl: `prompt:${Date.now()}:${Math.random().toString(36).slice(2)}`,
+          domain: 'prompts',
+        };
+      }
       const created = await createResource(req.supabase!, req.profile!.id, {
         ...parsed.data,
         url: normalized.url,
