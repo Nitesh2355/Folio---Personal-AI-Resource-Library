@@ -35,6 +35,7 @@ import {
   resolveUserAIConfig,
 } from './src/server/ai/index.ts';
 import { trackAIUsage } from './src/server/ai/usage.ts';
+import { handleProviderKeys, handleProviderConfig, handleProviderModels } from './src/server/ai/providerManager.ts';
 import {
   createAttachmentRecord,
   createCategory,
@@ -810,6 +811,15 @@ async function createServerApp() {
       res.status(400).json({ error: msg });
     }
   });
+
+  // ── Multi-key AI Provider Manager ─────────────────────────────────────────
+  app.get('/api/ai/keys', requireAuth, (req: AuthRequest, res) => handleProviderKeys(req, res));
+  app.post('/api/ai/keys', requireAuth, aiRateLimit, (req: AuthRequest, res) => handleProviderKeys(req, res));
+  app.patch('/api/ai/keys', requireAuth, aiRateLimit, (req: AuthRequest, res) => handleProviderKeys(req, res));
+  app.delete('/api/ai/keys', requireAuth, (req: AuthRequest, res) => handleProviderKeys(req, res));
+  app.get('/api/ai/config', requireAuth, (req: AuthRequest, res) => handleProviderConfig(req, res));
+  app.put('/api/ai/config', requireAuth, (req: AuthRequest, res) => handleProviderConfig(req, res));
+  app.post('/api/ai/models', requireAuth, aiRateLimit, (req: AuthRequest, res) => handleProviderModels(req, res));
 
   // ── AI Configuration (BYOK) ───────────────────────────────────────────────
   app.get('/api/ai/usage', requireAuth, async (req: AuthRequest, res) => {
