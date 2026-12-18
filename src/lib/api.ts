@@ -326,6 +326,8 @@ export const api = {
       method: 'POST',
       body: data,
       requireOnline: true,
+      // Provider connection checks can take longer than normal API calls.
+      timeoutMs: 60_000,
     }),
   reindexLibrary: () =>
     request<{ indexed: number; total: number }>('/api/ai/reindex', {
