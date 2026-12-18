@@ -187,6 +187,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleSaveAI = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!selectedModel.trim()) { onToast('Enter the exact Model ID from your provider before saving.', 'error'); return; }
+    if (provider === 'other' && !apiKeyInput.trim() && !aiSettings?.hasCustomKey) { onToast('Enter an API key before saving this provider.', 'error'); return; }
     setSavingAI(true);
     setTestResult(null);
     try {
@@ -208,6 +210,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handleTestAI = async () => {
+    if (!selectedModel.trim()) { setTestResult({ ok: false, latencyMs: 0, message: 'Model ID is required. Enter the exact model ID from OpenRouter (for example, openai/gpt-4o-mini).'}); return; }
+    if (provider === 'other' && !apiKeyInput.trim() && !aiSettings?.hasCustomKey) { setTestResult({ ok: false, latencyMs: 0, message: 'Enter your provider API key before testing the connection.' }); return; }
     setTestingAI(true);
     setTestResult(null);
     try {
@@ -724,7 +728,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 variant="secondary"
                 size="sm"
                 onClick={() => void handleTestAI()}
-                disabled={testingAI}
+                disabled={testingAI || !selectedModel.trim()}
               >
                 <KeyRound className="w-3.5 h-3.5" />
                 <span>{testingAI ? 'Testing…' : 'Test connection'}</span>
