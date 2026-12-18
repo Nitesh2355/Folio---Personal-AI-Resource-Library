@@ -5,6 +5,7 @@ import { GeminiProvider } from './geminiProvider.ts';
 import { OpenAIProvider } from './openaiProvider.ts';
 import { OtherProvider } from './otherProvider.ts';
 import type { AIProviderAdapter } from './types.ts';
+import { resolveManagedProviderConfig } from './providerManager.ts';
 
 const providers: Record<AIProviderId, AIProviderAdapter> = {
   gemini: new GeminiProvider(),
