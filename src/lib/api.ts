@@ -305,6 +305,21 @@ export const api = {
       requireOnline: true,
     }),
 
+  getAIProviderManager: () => request<any>('/api/ai/keys'),
+  testAIProviderKey: (data: { provider: 'gemini'|'openai'|'custom'; apiKey: string; baseUrl?: string; defaultModel?: string }) =>
+    request<{ test: { valid: boolean; message: string; latencyMs: number } }>('/api/ai/keys', { method: 'POST', body: { ...data, action: 'test' }, requireOnline: true, timeoutMs: 60000 }),
+  testSavedAIProviderKey: (keyId: string) =>
+    request<{ test: { valid: boolean; message: string }; key?: any }>('/api/ai/keys', { method: 'POST', body: { action: 'test_saved', keyId }, requireOnline: true, timeoutMs: 60000 }),
+  addAIProviderKey: (data: { provider: 'gemini'|'openai'|'custom'; label: string; apiKey: string; baseUrl?: string; defaultModel?: string }) =>
+    request<{ key: any }>('/api/ai/keys', { method: 'POST', body: data, requireOnline: true, timeoutMs: 60000 }),
+  updateAIProviderKey: (data: { keyId: string; enabled?: boolean; label?: string; apiKey?: string }) =>
+    request<{ key: any }>('/api/ai/keys', { method: 'PATCH', body: data, requireOnline: true, timeoutMs: 60000 }),
+  deleteAIProviderKey: (keyId: string) =>
+    request<{ ok: boolean }>('/api/ai/keys?id='+encodeURIComponent(keyId), { method: 'DELETE' }),
+  saveAIProviderConfig: (data: { primaryProvider: 'gemini'|'openai'|'custom'; primaryKeyId: string|null; primaryModel: string; fallbackChain?: any[]; allowLegacyFallback?: boolean }) =>
+    request<any>('/api/ai/config', { method: 'PUT', body: data }),
+  discoverAIProviderModels: (data: { provider: 'gemini'|'openai'|'custom'; keyId?: string; apiKey?: string; baseUrl?: string }) =>
+    request<any>('/api/ai/models', { method: 'POST', body: data, requireOnline: true, timeoutMs: 60000 }),
   getAISettings: () => request<AISettingsDTO>('/api/ai/settings'),
   getAIUsage: () => request<AIUsageDTO>('/api/ai/usage'),
   saveAISettings: (data: {
