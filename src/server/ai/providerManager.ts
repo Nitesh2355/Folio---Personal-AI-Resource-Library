@@ -4,7 +4,7 @@ import type { AuthRequest } from '../../middleware/auth.ts';
 
 type Provider='gemini'|'openai'|'custom';
 const providers:Provider[]=['gemini','openai','custom'];
-const models:Record<Provider,string[]>={gemini:['gemini-2.5-flash','gemini-2.5-pro','gemini-2.0-flash'],openai:['gpt-4.1-mini','gpt-4.1','gpt-4o-mini','gpt-4o'],custom:[]};
+const models:Record<Provider,string[]>={gemini:['gemini-4-hydrogen','gemini-3.1-flash-lite','gemini-4-neon','gemini-4-carbon'],openai:['gpt-4o-mini','gpt-4.1-mini','gpt-4o','gpt-4.1'],custom:[]};
 function secret(){const s=process.env.ENCRYPTION_SECRET?.trim()||'';if(s.length<32)throw new Error('ENCRYPTION_SECRET must be set to a random value of at least 32 characters in Vercel.');return crypto.createHash('sha256').update(s).digest();}
 function encrypt(userId:string,provider:Provider,key:string){const iv=crypto.randomBytes(12),cipher=crypto.createCipheriv('aes-256-gcm',secret(),iv);cipher.setAAD(Buffer.from('folio:'+userId+':'+provider));const data=Buffer.concat([cipher.update(key,'utf8'),cipher.final()]);return {encrypted_key:data.toString('base64'),iv:iv.toString('base64'),auth_tag:cipher.getAuthTag().toString('base64')};}
 function decrypt(userId:string,provider:Provider,row:any){const d=crypto.createDecipheriv('aes-256-gcm',secret(),Buffer.from(row.iv,'base64'));d.setAAD(Buffer.from('folio:'+userId+':'+provider));d.setAuthTag(Buffer.from(row.auth_tag,'base64'));return Buffer.concat([d.update(Buffer.from(row.encrypted_key,'base64')),d.final()]).toString('utf8');}
