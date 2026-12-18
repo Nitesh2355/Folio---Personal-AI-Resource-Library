@@ -40,16 +40,15 @@ export async function resolveUserAIConfig(
 ): Promise<ResolvedAIConfig | null> {
   const managed = await resolveManagedProviderConfig(supabase, userId);
   if (managed) {
-    const providerId = managed.provider;
+    const selected = managed.primary;
+    const providerId: AIProviderId = selected.provider;
     const providerMeta = AI_PROVIDERS[providerId];
-    const model = providerMeta.models.some((m) => m.id === managed.model)
-      ? managed.model
-      : (providerMeta.models[0]?.id || managed.model);
+    const model: string = selected.model || providerMeta.models[0]?.id || '';
     return {
       provider: providerId,
       model,
-      apiKey: managed.apiKey,
-      adapter: getAIProvider(providerId, managed.baseUrl || undefined),
+      apiKey: selected.apiKey,
+      adapter: getAIProvider(providerId, selected.baseUrl || undefined),
       source: 'byok',
     };
   }
