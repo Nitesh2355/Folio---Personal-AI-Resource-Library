@@ -18,13 +18,23 @@ if(req.method==='DELETE'){const id=(req.body?.keyId||req.query.id) as string;con
 export async function handleProviderConfig(req:AuthRequest,res:any){const db=req.supabase!,uid=req.profile!.id;try{if(req.method==='GET')return res.json(await getState(db,uid));const b=req.body||{};if(!providers.includes(b.primaryProvider))return res.status(400).json({error:'Select a valid primary provider.'});if(typeof b.primaryModel!=='string'||!b.primaryModel.trim())return res.status(400).json({error:'Select a primary model.'});if(b.primaryKeyId){const {data,error}=await db.from('ai_provider_keys').select('id').eq('id',b.primaryKeyId).eq('user_id',uid).eq('provider',b.primaryProvider).eq('enabled',true).single();if(error||!data)return res.status(400).json({error:'Selected API key is not enabled or does not belong to this provider.'});}const payload={user_id:uid,primary_provider:b.primaryProvider,primary_key_id:b.primaryKeyId||null,primary_model:b.primaryModel.trim(),fallback_chain:Array.isArray(b.fallbackChain)?b.fallbackChain:[],allow_legacy_fallback:b.allowLegacyFallback!==false,updated_at:new Date().toISOString()};const {error}=await db.from('ai_provider_settings').upsert(payload,{onConflict:'user_id'});if(error)throw error;return res.json({settings:payload});}catch(e){return res.status(500).json({error:e instanceof Error?e.message:'Could not save AI routing settings.'});}}
 export async function handleProviderModels(req:AuthRequest,res:any){const db=req.supabase!,uid=req.profile!.id;try{const b=req.body||{},provider=(b.provider||req.query.provider||'gemini') as Provider;if(!providers.includes(provider))return res.status(400).json({error:'Invalid provider.'});let key=typeof b.apiKey==='string'?b.apiKey:null,base=b.baseUrl||null;if(b.keyId){const {data,error}=await db.from('ai_provider_keys').select('*').eq('id',b.keyId).eq('user_id',uid).single();if(error||!data)return res.status(404).json({error:'API key not found.'});key=decrypt(uid,data.provider,data);base=data.base_url;}if(key){if(provider==='gemini'){const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?key='+encodeURIComponent(key));const d=await r.json() as any;if(r.ok){const items=(d.models||[]).filter((m:any)=>m.supportedGenerationMethods?.includes('generateContent')).map((m:any)=>({id:String(m.name).replace(/^models\//,''),label:m.displayName||m.name}));return res.json({provider,models:items,source:'live'});}}else{const url=(provider==='custom'?String(base||'').replace(/\/+$/,''):'https://api.openai.com/v1')+'/models';const r=await fetch(url,{headers:{Authorization:'Bearer '+key}});const d=await r.json() as any;if(r.ok)return res.json({provider,models:(d.data||[]).map((m:any)=>({id:m.id,label:m.id})).sort((a:any,b:any)=>a.id.localeCompare(b.id)),source:'live'});}}return res.json({provider,models:(models[provider]||[]).map(id=>({id,label:id})),source:'catalog'});}catch(e){return res.status(500).json({error:e instanceof Error?e.message:'Could not load models.'});}}
 
-export async function resolveManagedProviderConfig(db:SupabaseClient,userId:string):Promise<{provider:'gemini'|'openai'|'other';model:string;apiKey:string;baseUrl:string|null}|null>{
+export type ManagedProviderCandidate={provider:'gemini'|'openai'|'other';model:string;apiKey:string;baseUrl:string|null;keyId:string|null};
+export async function resolveManagedProviderConfig(db:SupabaseClient,userId:string):Promise<{primary:ManagedProviderCandidate;fallbacks:ManagedProviderCandidate[]}|null>{
  const {data:s,error}=await db.from('ai_provider_settings').select('*').eq('user_id',userId).maybeSingle();
  if(error||!s)return null;
- const provider=s.primary_provider as Provider;
- if(!providers.includes(provider))return null;
- if(!s.primary_key_id){if(provider==='gemini'&&s.allow_legacy_fallback!==false)return null;return null;}
- const {data:k,error:ke}=await db.from('ai_provider_keys').select('*').eq('id',s.primary_key_id).eq('user_id',userId).eq('provider',provider).eq('enabled',true).maybeSingle();
- if(ke||!k)return null;
- return {provider:provider==='custom'?'other':provider,model:s.primary_model,apiKey:decrypt(userId,provider,k),baseUrl:k.base_url||null};
+ const resolve=async(provider:Provider,keyId:string|null,model:string):Promise<ManagedProviderCandidate|null>=>{
+  if(!keyId||!providers.includes(provider))return null;
+  const {data:k,error:ke}=await db.from('ai_provider_keys').select('*').eq('id',keyId).eq('user_id',userId).eq('provider',provider).eq('enabled',true).maybeSingle();
+  if(ke||!k)return null;
+  return {provider:provider==='custom'?'other':provider,model,apiKey:decrypt(userId,provider,k),baseUrl:k.base_url||null,keyId:k.id};
+ };
+ const primary=await resolve(s.primary_provider as Provider,s.primary_key_id,s.primary_model);
+ if(!primary)return null;
+ const fallbacks:ManagedProviderCandidate[]=[];
+ if(Array.isArray(s.fallback_chain))for(const entry of s.fallback_chain.slice(0,6)){
+  if(!entry||entry.enabled===false||!entry.keyId||!entry.model)continue;
+  const candidate=await resolve(entry.provider as Provider,entry.keyId,String(entry.model));
+  if(candidate&&!fallbacks.some(x=>x.keyId===candidate.keyId))fallbacks.push(candidate);
+ }
+ return {primary,fallbacks};
 }
