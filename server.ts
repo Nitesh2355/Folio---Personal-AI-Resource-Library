@@ -115,11 +115,15 @@ const aiSettingsSchema = z.object({
 });
 
 const aiTestSchema = z.object({
-  provider: z.enum(['gemini', 'openai', 'other']),
-  selectedModel: z.string().min(1).max(200),
-  apiKey: z.string().max(300).optional(),
+  provider: z.preprocess((value) => {
+    const normalized = String(value ?? '').trim().toLowerCase();
+    return ['custom', 'openrouter', 'nvidia', 'nvidia nim', 'groq', 'together', 'together ai', 'deepseek'].includes(normalized) ? 'other' : normalized;
+  }, z.enum(['gemini', 'openai', 'other'])),
+  selectedModel: z.string().trim().min(1, 'Model ID is required.').max(200),
+  apiKey: z.string().trim().max(4096).optional(),
   useWorkspaceKey: z.boolean().optional(),
-  baseUrl: z.string().url().max(300).optional(),
+  baseUrl: z.preprocess((value) => typeof value === 'string' && value.trim() === '' ? undefined : value,
+    z.string().trim().url().max(500).optional()),
 });
 
 const extractSchema = z.object({
@@ -865,7 +869,7 @@ async function createServerApp() {
   app.post('/api/ai/test', requireAuth, aiRateLimit, async (req: AuthRequest, res) => {
     const parsed = aiTestSchema.safeParse(req.body);
     if (!parsed.success) {
-      return res.status(400).json({ error: 'Invalid test parameters.' });
+      return res.status(400).json({ error: 'Invalid test parameters.', details: parsed.error.issues.map((issue) => `${issue.path.join('.') || 'request'}: ${issue.message}`) });
     }
 
     const { provider, selectedModel, apiKey, useWorkspaceKey } = parsed.data;
