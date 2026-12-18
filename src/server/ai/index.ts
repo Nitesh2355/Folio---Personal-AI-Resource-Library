@@ -37,6 +37,22 @@ export async function resolveUserAIConfig(
   supabase: SupabaseClient,
   userId: string
 ): Promise<ResolvedAIConfig | null> {
+  const managed = await resolveManagedProviderConfig(supabase, userId);
+  if (managed) {
+    const providerId = managed.provider;
+    const providerMeta = AI_PROVIDERS[providerId];
+    const model = providerMeta.models.some((m) => m.id === managed.model)
+      ? managed.model
+      : (providerMeta.models[0]?.id || managed.model);
+    return {
+      provider: providerId,
+      model,
+      apiKey: managed.apiKey,
+      adapter: getAIProvider(providerId, managed.baseUrl || undefined),
+      source: 'byok',
+    };
+  }
+
   const { data: setting, error } = await supabase
     .from('ai_settings')
     .select('provider, selected_model, encrypted_api_key, use_workspace_key, base_url')
