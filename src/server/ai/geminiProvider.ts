@@ -43,7 +43,11 @@ export class GeminiProvider implements AIProviderAdapter {
       const ai = createClient(apiKey);
       const response = await ai.models.generateContent({
         model,
-        contents: 'Respond with the single word: OK',
+        contents: 'Reply only: OK',
+        config: {
+          maxOutputTokens: 8,
+          temperature: 0,
+        },
       });
       const text = (response.text || '').trim();
       return {
