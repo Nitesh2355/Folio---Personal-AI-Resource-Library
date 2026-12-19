@@ -111,8 +111,9 @@ async function request<T>(
   }
 
   if (!res.ok) {
-    const payload = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
-    throw new ApiError(payload.error || `Request failed (${res.status})`, res.status, payload.code);
+    const payload = (await res.json().catch(() => ({}))) as { error?: string; message?: string; details?: string[]; code?: string };
+    const detail = Array.isArray(payload.details) && payload.details.length ? ` ${payload.details.join(' ')}` : '';
+    throw new ApiError(`${payload.error || payload.message || `Request failed (${res.status})`}${detail}`, res.status, payload.code);
   }
 
   return (await res.json()) as T;
